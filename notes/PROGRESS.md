@@ -8,3 +8,4 @@
 - Tests: `python3 tests/test_game.py > shots/test_log.txt` (37 checks; all passed before last visual patch)
 - Last patch: richer soil textures, softer far silhouettes, lighter darkness, bigger atlas pins + "many museums" list
 - Remaining: rebuild+retest, push to GitHub grokgames-collab/har-bur-archaeologist (index.html copy, README, .nojekyll), enable Pages
+- Pushed to github.com/grokgames-collab/har-bur-archaeologist, Pages enabled (main /)
