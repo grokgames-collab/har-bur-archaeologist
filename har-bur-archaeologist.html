@@ -240,6 +240,8 @@ table.hs tr.me td{background:rgba(255,210,122,.15)}
 .settings label{display:flex;align-items:center;gap:12px;margin:12px 0;font-size:17px}
 .settings input[type=range]{width:240px;accent-color:#ffbf55}
 @media (max-width:900px){.artCard,.exView,#heroes .wrap{flex-direction:column}.artPic,.exStage{width:100%}#heroes .grid{grid-template-columns:repeat(5,1fr)}}
+
+#cheatBadge{position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:90;font-family:'Bungee';font-size:12px;letter-spacing:1.5px;color:#3a1f08;background:linear-gradient(180deg,#ffe7a8,#e3a63c);padding:3px 14px 2px;border-radius:0 0 10px 10px;pointer-events:none;box-shadow:0 2px 10px rgba(0,0,0,.5)}
 </style></head><body>
 <div id="stage">
 <canvas id="game"></canvas>
@@ -1050,10 +1052,11 @@ const Store={
   set(k,v){const s=JSON.stringify(v);if(this.ok){try{localStorage.setItem(k,s)}catch(e){console.warn('save failed',e);return false}}else this.mem[k]=s;return true},
   del(k){if(this.ok)localStorage.removeItem(k);else delete this.mem[k]},
   slot(i){return this.get('harbur_slot'+i)},
-  saveSlot(i,d){d.updated=Date.now();return this.set('harbur_slot'+i,d)},
-  delSlot(i){this.del('harbur_slot'+i)},
+  frozen:false, /* curator mode: nothing may be written to save slots or the high-score table */
+  saveSlot(i,d){if(this.frozen)return false;d.updated=Date.now();return this.set('harbur_slot'+i,d)},
+  delSlot(i){if(this.frozen)return;this.del('harbur_slot'+i)},
   scores(){return this.get('harbur_scores')||{}},
-  addScore(lv,e){const all=this.scores();const l=all[lv]||[];e.id=Date.now()+'_'+Math.random().toString(36).slice(2,6);l.push(e);l.sort((a,b)=>b.score-a.score);all[lv]=l.slice(0,10);this.set('harbur_scores',all);return{list:all[lv],id:e.id}}
+  addScore(lv,e){if(this.frozen)return{list:[],id:'curator'};const all=this.scores();const l=all[lv]||[];e.id=Date.now()+'_'+Math.random().toString(36).slice(2,6);l.push(e);l.sort((a,b)=>b.score-a.score);all[lv]=l.slice(0,10);this.set('harbur_scores',all);return{list:all[lv],id:e.id}}
 };
 function newProfile(hero){const unlocked={};LEVELS.forEach(l=>unlocked[l.id]=!l.code);return{v:1,hero,created:Date.now(),updated:Date.now(),unlocked,deeds:{},golden:false,seenTut:false,levels:{}}}
 /* RLE for tile maps */
@@ -1077,13 +1080,17 @@ const T_AIR=0,T_DUG=1,T_SOIL=2,T_ROCK=3,T_BRICK=4,T_BED=5;
 const TOOLS=['pick','shovel','trowel','brush'];
 const TOOLNAME={pick:'Pickaxe',shovel:'Shovel',trowel:'Trowel',brush:'Brush'};
 const REACH=2.7;
-/* camp props: x is the centre in world pixels, w is draw width. PROP_PLANT sinks the visible (opaque) feet into the dirt/grass. */
-const PROP_PLANT=4, NEAR_R=3;
+/* Camp props. x = centre (world px), w = draw width. `foot` = source-image row of the SHALLOWEST ground-contact foot
+   (the art is drawn in perspective, so legs/wheels/posts end at different heights); `deep` = deepest opaque row.
+   The shallowest foot is planted PROP_SINK world px below the ground line and the ground tiles are drawn OVER the prop,
+   so every foot is buried and nothing can hover. `rot`/`pivot` tilt a prop (barrow) so legs and wheel meet the same ground. */
+const PROP_SINK=6, NEAR_R=3;
 const CAMP_PROPS=[
-  {n:'barrels',x:3.2*TS,w:64},{n:'lamppost',x:5.3*TS,w:40},
-  {n:'museum',x:11*TS,w:320},{n:'sign',x:17.6*TS,w:100},
-  {n:'crates',x:21*TS,w:96},{n:'sieve',x:24.6*TS,w:90},
-  {n:'supply',x:29*TS,w:150},{n:'barrow',x:33.2*TS,w:78},{n:'tripod',x:35.6*TS,w:46}
+  {n:'barrels',x:3.2*TS,w:64,foot:216,deep:226},{n:'lamppost',x:5.3*TS,w:40,foot:279,deep:280},
+  {n:'museum',x:11*TS,w:320,foot:253,deep:274},{n:'sign',x:17.6*TS,w:100,foot:245,deep:256},
+  {n:'crates',x:21*TS,w:96,foot:236,deep:245},{n:'sieve',x:24.6*TS,w:90,foot:212,deep:249},
+  {n:'supply',x:29*TS,w:150,foot:210,deep:238},{n:'barrow',x:33.2*TS,w:78,foot:212,deep:212,pivot:[260,212],rot:-11.3},
+  {n:'tripod',x:35.6*TS,w:46,foot:279,deep:315}
 ];
 const Dig={
   on:false,paused:false,L:null,li:0,st:null,hero:null,
@@ -1175,14 +1182,11 @@ const Dig={
   /* highest (largest Y) ground under a horizontal footprint, so a prop never hangs over a dip */
   footY(cx,w){let y=this.groundY(cx-w/2);for(let i=1;i<=8;i++)y=Math.max(y,this.groundY(cx-w/2+w*i/8));return y},
   campPad(tx,ty){return tx>=0&&tx<CAMP&&ty>=0&&ty<this.surf[tx]+3},
-  propMeta(n){if(!this._pm)this._pm={};if(this._pm[n])return this._pm[n];const im=PIC['prop_'+n];if(!im||!im.width)return this._pm[n]={ob:0,h:1,w:1};
-    try{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.drawImage(im,0,0);const d=g.getImageData(0,0,im.width,im.height).data,W=im.width,H=im.height;let ob=H-1;
-      for(let y=H-1;y>=0;y--){let hit=false;for(let x=0;x<W;x++)if(d[(y*W+x)*4+3]>24){hit=true;break}if(hit){ob=y;break}}
-      return this._pm[n]={ob,h:H,w:W}}catch(e){return this._pm[n]={ob:im.height-1,h:im.height,w:im.width}}},
-  /* world Y of a prop's visible (opaque) base once planted into the dirt */
-  propOpaqueY(p){return this.footY(p.x,p.w)+PROP_PLANT},
-  propDrawTop(p){const m=this.propMeta(p.n),sc=p.w/m.w;return this.propOpaqueY(p)-(m.ob+1)*sc},
-  campFootings(){return CAMP_PROPS.map(p=>{const gy=this.footY(p.x,p.w),pts=[];for(let i=0;i<=8;i++)pts.push(this.groundY(p.x-p.w/2+p.w*i/8));const opaqueY=this.propOpaqueY(p);return{n:p.n,x:p.x,w:p.w,plant:PROP_PLANT,groundY:gy,opaqueY,baseY:opaqueY,minG:Math.min(...pts),maxG:Math.max(...pts)}})},
+  /* where a prop sits: shallowest foot at groundY+PROP_SINK; everything below the ground line is covered by the tiles */
+  propLayout(p){const im=PIC['prop_'+p.n],sc=p.w/(im&&im.width||p.w),h=(im&&im.height||p.w)*sc,gy=this.footY(p.x,p.w),contact=gy+PROP_SINK;
+    return{sc,h,gy,contact,top:contact-(p.foot+1)*sc,bury:PROP_SINK+(p.deep-p.foot)*sc}},
+  campFootings(){return CAMP_PROPS.map(p=>{const L=this.propLayout(p),pts=[];for(let i=0;i<=8;i++)pts.push(this.groundY(p.x-p.w/2+p.w*i/8));
+    return{n:p.n,x:p.x,w:p.w,sink:PROP_SINK,groundY:L.gy,footY:L.contact,bury:L.bury,h:L.h,minG:Math.min(...pts),maxG:Math.max(...pts)}})},
   /* ground shadow under the player: always at the floor beneath the feet, never on the sprite */
   shadow(){const p=this.p,gy=this.groundY(p.x,p.y),rise=Math.max(0,gy-p.y),k=clamp(1-rise/(5.5*TS),0,1);const a=.30*k,rx=13*(.42+.58*k),ry=3.4*(.4+.6*k);return{x:p.x,y:gy,rise,k,a,rx,ry}},
   near:{on:false,d:99,pulse:0,entered:false},
@@ -1566,6 +1570,8 @@ const Render={
     const x0=Math.max(0,Math.floor(-ox/z/TS)-1),x1=Math.min(WW-1,Math.ceil((W-ox)/z/TS)+1),y0=Math.max(0,Math.floor(-oy/z/TS)-1),y1=Math.min(WH-1,Math.ceil((H-oy)/z/TS)+1);
     const tiles=D.tiles,strat=D.strat,hint=D.hint,TT=T.ter;
     const sol=(x,y)=>x<0||x>=WW||y>=WH?true:y<0?false:tiles[y*WW+x]>=2;
+    /* camp props go BEHIND the ground tiles: dirt + grass are painted over their bases so nothing floats */
+    if(x0<CAMP+4)this.camp(c,t,L);
     for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
       const i=y*WW+x,tt=tiles[i];
       if(tt===T_AIR){ // natural slope ramps soften the surface staircase
@@ -1615,10 +1621,10 @@ const Render={
       c.strokeStyle=rgba(shade(L.soil[sc][0],-.35),.8);c.lineWidth=2.5;c.beginPath();c.ellipse(X,Y,TS*.8,TS*.72,0,0,7);c.stroke();
       c.strokeStyle=rgba(shade(L.soil[sc][0],.25),.5);c.lineWidth=1;c.beginPath();c.ellipse(X,Y-1,TS*.82,TS*.74,0,Math.PI*1.05,Math.PI*1.95);c.stroke();
     }
+    if(x0<CAMP+4)this.fringe(c,t,L);
     /* lamps */
     for(const l of D.st.lamps){if(l[0]<x0||l[0]>x1||l[1]<y0||l[1]>y1)continue;this.lamp(c,l[0]*TS+TS/2,l[1]*TS+6,t)}
     /* base camp */
-    if(x0<CAMP+4)this.camp(c,t,L);
     /* target highlight & cracks */
     const tg=D.target();
     if(tg&&tg.t>=2&&D.on&&!D.paused){
@@ -1702,23 +1708,29 @@ const Render={
     c.save();c.translate(x,y-4);c.rotate(sw);c.strokeStyle='rgba(40,30,20,.9)';c.lineWidth=1;c.beginPath();c.moveTo(0,-4);c.lineTo(0,2);c.stroke();c.drawImage(im,-w/2,1,w,h);c.restore();
     c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.35+.1*Math.sin(t*11+x);c.drawImage(Dig.tex.glowWarm,x-26,y-12,52,52);c.restore();
   },
+  /* foreground ground-cover painted OVER every prop base: soil mounds + pebbles (sand/dust sites) or grass tufts (green sites) */
+  fringe(c,t,L){
+    const sandy=L.weather==='sand'||L.weather==='dust',base=L.soil[0][0];
+    for(const pr of CAMP_PROPS){const gy=Dig.footY(pr.x,pr.w),n=Math.max(4,Math.round(pr.w/8)),x0=pr.x-pr.w*.52,sw=pr.w*1.04,sd=(pr.x|0)+7;
+      for(let k=0;k<n;k++){const r1=hash2(k,sd,31),r2=hash2(k,sd,32),r3=hash2(k,sd,33);const x=x0+(k+r1*.8)/n*sw,rx=4+r2*8,ry=1.4+r3*2.4;
+        c.fillStyle=sandy?shade(base,r3*.07-.03):shade(mix(base,'#4d6b25',.35),r3*.12-.04);c.beginPath();c.ellipse(x,gy+.8,rx,ry,0,Math.PI,2*Math.PI);c.fill();
+        if(r1>.55){c.fillStyle=`rgba(0,0,0,${.10+.08*r2})`;c.beginPath();c.ellipse(x+rx*.15,gy+1.2,rx*.9,.9,0,0,7);c.fill()}}
+      const m=Math.round(pr.w/9);
+      for(let k=0;k<m;k++){const r1=hash2(k,sd,41),r2=hash2(k,sd,42),x=x0+(k+r1)/m*sw;
+        if(sandy||r2<.22){const pc=mix(base,'#6a5636',.55);c.fillStyle=shade(pc,-.12);c.beginPath();c.ellipse(x,gy-.2,1.6+r2*2.4,1.1+r2*1.4,0,Math.PI,2*Math.PI);c.fill();c.fillStyle=shade(pc,.25);c.fillRect(x-.6,gy-1.6-r2,1.3,.8)}
+        if(!sandy){const g=['#86ab3f','#5f8a30','#a2c150','#6d9636'][(r1*4)|0],hh=4+r2*7,sway=Math.sin(t*1.7+k*1.3+pr.x)*1.3;c.strokeStyle=g;c.lineWidth=1.3;c.lineCap='round';c.beginPath();c.moveTo(x,gy+1);c.quadraticCurveTo(x+sway*.4,gy-hh*.55,x+sway+(r1-.5)*3,gy-hh);c.stroke()}}}
+  },
+  propDraw(c,pr,contact){const im=PIC['prop_'+pr.n];if(!im||!im.width)return null;const sc=pr.w/im.width,h=im.height*sc;
+    if(pr.rot){const px=pr.x-pr.w/2+pr.pivot[0]*sc;c.save();c.translate(px,contact);c.rotate(pr.rot*Math.PI/180);c.drawImage(im,-pr.pivot[0]*sc,-(pr.pivot[1]+1)*sc,pr.w,h);c.restore()}
+    else c.drawImage(im,pr.x-pr.w/2,contact-(pr.foot+1)*sc,pr.w,h);
+    return{sc,h,top:contact-(pr.foot+1)*sc}},
   camp(c,t,L){
-    const P=(pr)=>{const im=PIC['prop_'+pr.n];if(!im||!im.width)return null;const m=Dig.propMeta(pr.n),sc=pr.w/m.w,h=pr.w*im.height/im.width,gy=Dig.footY(pr.x,pr.w),contact=gy+PROP_PLANT,top=contact-(m.ob+1)*sc;
-      // tight soft AO right at the visible feet — not a hovering drop-shadow
-      c.fillStyle='rgba(20,10,4,.26)';c.beginPath();c.ellipse(pr.x,contact-0.5,Math.min(pr.w*.34,pr.w>140?pr.w*.36:26),3.1,0,0,7);c.fill();
-      c.fillStyle='rgba(10,6,2,.2)';c.beginPath();c.ellipse(pr.x,contact-0.2,Math.min(pr.w*.16,14),1.6,0,0,7);c.fill();
-      c.drawImage(im,pr.x-pr.w/2,top,pr.w,h);return{h,gy,top,contact,sc}};
-    for(const pr of CAMP_PROPS){if(pr.n==='sign')continue;P(pr)}
-    const sg=CAMP_PROPS.find(pr=>pr.n==='sign'), sh=sg?P(sg):null;
-    if(sh){
-      // Sign board (source 255x259) occupies y=36..152 — center the two lines in that rectangle
-      const bt=sh.top+sh.h*(36/259), bb=sh.top+sh.h*(152/259), mid=(bt+bb)/2;
-      c.fillStyle='#3a1f0a';c.textAlign='center';c.textBaseline='middle';
-      c.font='15px Bungee';c.fillText('MUSEUM',sg.x,mid-9);
-      c.font='600 12px Fredoka';c.fillText('press M',sg.x,mid+10);
-      c.textBaseline='alphabetic';
-    }
-    const gyM=Dig.footY(11*TS,320)+PROP_PLANT,gyL=Dig.footY(5.3*TS,40)+PROP_PLANT;
+    for(const pr of CAMP_PROPS){const lay=Dig.propLayout(pr),d=this.propDraw(c,pr,lay.contact);
+      if(d&&pr.n==='sign'){ // centre both lines in the board rectangle (source rows 36..152)
+        const mid=(d.top+36*d.sc+d.top+152*d.sc)/2;
+        c.fillStyle='#3a1f0a';c.textAlign='center';c.textBaseline='middle';
+        c.font='15px Bungee';c.fillText('MUSEUM',pr.x,mid-9);c.font='600 12px Fredoka';c.fillText('press M',pr.x,mid+10);c.textBaseline='alphabetic'}}
+    const gyM=Dig.footY(11*TS,320),gyL=Dig.footY(5.3*TS,40);
     c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.25+.05*Math.sin(t*3);c.drawImage(Dig.tex.glowWarm,11*TS-80,gyM-140,160,160);c.globalAlpha=.3;c.drawImage(Dig.tex.glowWarm,5.3*TS+2-30,gyL-110,60,60);c.restore();
   },
   hero(c,h,p,t,tg){
@@ -1980,16 +1992,16 @@ const Game={
     <div class="list">${LEVELS.map((l,i)=>{const un=P.unlocked[l.id],st=P.levels[l.id],ex=st?st.arts.filter(a=>a.s==='x').length:0;
       return`<div class="lv panel ${un?'':'locked'} ${flash===l.id?'unlocking':''}" data-li="${i}"><div class="num">${'I II III IV V'.split(' ')[i]}</div><div class="thumb" style="background-image:url(${imgURL(l.bg)})"></div>
       <div class="info"><div class="nm">${esc(l.name)}</div><div class="sb">${esc(l.sub)} · ${esc(l.era)}</div><div class="pr">${un?(P.deeds[l.id]?`🏛️ Deed earned: ${esc(l.museum)} · ${fmtN(P.deeds[l.id].score)} pts`:st?`${ex}/30 exhibits · ${fmtTime(st.time)} dug`:`Site: ${esc(l.site)}`):'🔒 Locked — enter this site’s code below'}</div></div>
-      ${un?`<button class="btn small" data-dig="${i}">${st&&!st.done?'⛏️ Continue':st&&st.done?'⛏️ New dig':'⛏️ Dig'}</button>${st?`<button class="btn small" data-mus="${i}">🏛️ Museum</button>`:''}`:lock}
+      ${un?`<button class="btn small" data-dig="${i}">${this.cheatOn?'⛏️ Visit site':st&&!st.done?'⛏️ Continue':st&&st.done?'⛏️ New dig':'⛏️ Dig'}</button>${st?`<button class="btn small" data-mus="${i}">🏛️ Museum</button>`:''}`:lock}
       ${P.deeds[l.id]?'<div class="ribbon">DEED</div>':''}</div>`}).join('')}</div>
     <div class="codeBox panel" id="codeBox"><span style="font-size:17px">🔑 Unlock code:</span><input id="code" maxlength="12" autocomplete="off" spellcheck="false" placeholder="?????"><button class="btn small gold" id="codeGo">Unlock</button></div>
     <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;justify-content:center">${P.golden?'<button class="btn gold" id="lWorld">🗝️ Hall of All Museums</button>':''}<button class="btn small" id="lHS">🏆 High Scores</button><button class="btn small" id="lHow">How to Dig</button><button class="btn small" id="lSet">⚙️ Settings</button></div></div>`;
     this.show('levels');this.music('map');
-    $('#lBack').onclick=()=>{SFX.sfx('click');this.slots()};
+    $('#lBack').onclick=()=>{SFX.sfx('click');if(this.cheatOn){UI.toastScreen('Type "museum" to leave Curator mode first.');return}this.slots()};
     $('#codeGo').onclick=()=>this.tryCode($('#code').value);
     $('#code').onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')this.tryCode($('#code').value)};
     $$('[data-dig]',el).forEach(b=>b.onclick=()=>{SFX.sfx('click');const li=+b.dataset.dig,st=P.levels[LEVELS[li].id];
-      if(st&&st.done){const m=UI.modal(`<h2>Start a fresh dig?</h2><p>You already earned the deed to ${esc(LEVELS[li].museum)}. A new dig re-buries all 30 artifacts in a brand-new site so you can chase a higher score. Your deed stays yours.</p><div style="display:flex;gap:10px;margin-top:16px"><button class="btn" data-close>Cancel</button><button class="btn gold" id="yNew">New dig</button></div>`,{width:'520px'});$('#yNew',m).onclick=()=>{UI.close();P.levels[LEVELS[li].id]=Dig.newLevelState(li);this.enterLevel(li)}}
+      if(st&&st.done&&!this.cheatOn){const m=UI.modal(`<h2>Start a fresh dig?</h2><p>You already earned the deed to ${esc(LEVELS[li].museum)}. A new dig re-buries all 30 artifacts in a brand-new site so you can chase a higher score. Your deed stays yours.</p><div style="display:flex;gap:10px;margin-top:16px"><button class="btn" data-close>Cancel</button><button class="btn gold" id="yNew">New dig</button></div>`,{width:'520px'});$('#yNew',m).onclick=()=>{UI.close();P.levels[LEVELS[li].id]=Dig.newLevelState(li);this.enterLevel(li)}}
       else this.enterLevel(li)});
     $$('[data-mus]',el).forEach(b=>b.onclick=()=>{SFX.sfx('click');this.openMuseum(+b.dataset.mus,'levels')});
     $$('.lv.locked',el).forEach(c=>c.onclick=()=>{$('#code').focus();SFX.sfx('deny')});
@@ -2019,6 +2031,7 @@ const Game={
   setTool(t){if(!TOOLS.includes(t))return;Dig.tool=t;Dig.dig.prog=0;SFX.sfx('click');UI.updTools()},
   autosave(){this.saveSoon=true},
   save(manual){
+    if(this.cheatOn){if(manual){SFX.sfx('deny');(this.scr==='dig'?UI.toast:UI.toastScreen).call(UI,'Curator mode is on — saving is switched off.','bad')}return false}
     if(this.slot===null||!this.prof)return false;
     if(Dig.st&&Dig.tiles&&this.prof.levels[Dig.L.id]===Dig.st){Dig.st.tiles=rleEnc(Dig.tiles);Dig.st.px=Dig.p.x;Dig.st.py=Dig.p.y}
     const ok=Store.saveSlot(this.slot,this.prof);
@@ -2061,12 +2074,14 @@ const Game={
     const n=st.arts.filter(a=>a.s==='x').length,cr=st.arts.filter(a=>a.s==='f').length;
     el.innerHTML=`<div class="mbg" id="mbg" style="background-image:url(${imgURL(L.mus)})"></div><div class="bgdim" style="background:linear-gradient(180deg,rgba(0,0,0,.25),rgba(0,0,0,.15) 50%,rgba(0,0,0,.7))"></div>
       <div class="top"><div class="mname">${esc(L.museum)}</div><span style="font-size:18px">Exhibits <b style="color:var(--gold)">${n}/30</b></span>
-      ${ro?'':`<button class="btn gold small" id="mDesk">🧑‍🏫 Curator's Desk (${cr})</button>`}<button class="btn small" id="mBack">${this.musFrom==='dig'?'⛏️ Back to dig':'← Back'}</button></div>
+      ${ro?'':`<button class="btn gold small" id="mDesk">🧑‍🏫 Curator's Desk (${cr})</button>`}${this.prof.deeds[L.id]?'<button class="btn gold small" id="mDeed">📜 See deed!</button>':''}${L.id==='greece'&&this.prof.golden?'<button class="btn gold small" id="mKey">🗝️ Golden Key</button>':''}<button class="btn small" id="mBack">${this.musFrom==='dig'?'⛏️ Back to dig':'← Back'}</button></div>
       <div id="hall">${L.arts.map((_,i)=>{const a=st.arts.find(x=>x.i===i),on=a&&a.s==='x';const A=ART(li,i);
         return`<div class="case ${on?'full':''}" data-i="${i}"><div class="spot"></div><div class="glass">${on?`<img src="${imgURL(A.img)}" alt="" style="animation-delay:${-(i%7)*.6}s">`:'<div class="q">?</div>'}</div><div class="ped">${on?esc(A.name):'Case '+String(i+1).padStart(2,'0')}</div></div>`}).join('')}</div>`;
     this.show('museum');this.music(L.museumMusic);
     $('#mBack').onclick=()=>{SFX.sfx('click');if(this.musFrom==='dig'){this.show('dig');this.music(L.music)}else if(this.musFrom==='world')this.worldHall();else this.levels()};
     if($('#mDesk'))$('#mDesk').onclick=()=>{SFX.sfx('click');this.desk(li)};
+    if($('#mDeed'))$('#mDeed').onclick=()=>{SFX.sfx('click');this.replay={li,from:this.musFrom};this.victory(li,true)};
+    if($('#mKey'))$('#mKey').onclick=()=>{SFX.sfx('click');this.replay={li,from:this.musFrom};this.goldenKey(true)};
     $$('.case.full',el).forEach(c=>c.onclick=()=>UI.exhibit(li,+c.dataset.i));
     $$('.case:not(.full)',el).forEach(c=>c.onclick=()=>{SFX.sfx('deny');UI.toastScreen('This case is waiting for an artifact. Dig it up and identify it at the Curator’s Desk!')});
     const hall=$('#hall'),bg=$('#mbg');
@@ -2093,15 +2108,20 @@ const Game={
     Dig.rehide(a);this.save();return -100;
   },
   /* ---------- victory & deed ---------- */
-  victory(li){
+  /* replay=true: re-watch the deed cutscene from the museum. Reads the stored deed; never changes score, deeds or saves, and skips initials. */
+  victory(li,replay){
     const L=LEVELS[li],st=this.levelState(li),h=this.hero(),P=this.prof;
-    const tb=Math.max(0,Math.round(10000*(1-st.time/7200))),acc=st.stats.correct+st.stats.wrong?Math.round(3000*st.stats.correct/(st.stats.correct+st.stats.wrong)):0;
-    const final=st.score+5000+tb+acc;
-    st.done=true;st.final=final;P.deeds[L.id]={score:final,time:Math.round(st.time),date:Date.now()};this.save();
+    let final,tb=0,acc=0;
+    if(replay){final=(P.deeds[L.id]||{}).score||0}
+    else{
+      tb=Math.max(0,Math.round(10000*(1-st.time/7200)));acc=st.stats.correct+st.stats.wrong?Math.round(3000*st.stats.correct/(st.stats.correct+st.stats.wrong)):0;
+      final=st.score+5000+tb+acc;
+      st.done=true;st.final=final;P.deeds[L.id]={score:final,time:Math.round(st.time),date:Date.now()};this.save();
+    }
     const el=$('#cut');
     el.innerHTML=`<div class="cimg" style="background-image:url(${imgURL('cut_deed')})"></div><div class="vign"></div><canvas id="conf" style="position:absolute;inset:0;pointer-events:none"></canvas>
       <div class="dlg panel" id="dlg"><div class="who">Professor Har-Bur, Curator-General</div><div id="dtx"></div><div class="cnext">click to continue ▸</div></div>`;
-    this.show('cut');this.music('deed');
+    this.show('cut');this.music('deed');if(replay)this.replayExit();
     const lines=[`${h.name}! Come in, come in. I have just walked through every gallery of ${L.museum}.`,
       `Thirty treasures of ${L.name} — excavated with patience, identified with care, and displayed for the whole world to learn from.`,
       `That is what real archaeology is: not treasure hunting, but protecting the stories of people who lived thousands of years ago.`,
@@ -2110,19 +2130,23 @@ const Game={
     const type=()=>{const t=lines[k];let n=0;const d=$('#dtx');clearInterval(this.typer);this.typer=setInterval(()=>{n+=2;d.textContent=t.slice(0,n);if(n%6===0)SFX.sfx('type');if(n>=t.length)clearInterval(this.typer)},22)};
     type();
     el.onclick=()=>{const d=$('#dtx');if(!d)return;if(d.textContent.length<lines[k].length){clearInterval(this.typer);d.textContent=lines[k];return}
-      k++;SFX.sfx('click');if(k<lines.length)type();else{el.onclick=null;this.deed(li,final,tb,acc)}};
+      k++;SFX.sfx('click');if(k<lines.length)type();else{el.onclick=null;this.deed(li,final,tb,acc,replay)}};
   },
-  deed(li,final,tb,acc){
-    const L=LEVELS[li],h=this.hero(),st=this.levelState(li),el=$('#cut');
+  deed(li,final,tb,acc,replay){
+    const L=LEVELS[li],h=this.hero(),st=this.levelState(li),el=$('#cut'),dd=(this.prof.deeds[L.id]||{}).date||Date.now();
     $('#dlg').remove();
     const d=document.createElement('div');d.className='deed';
     d.innerHTML=`<div style="letter-spacing:6px;font-size:14px">THE HAR-BUR ARCHAEOLOGICAL SOCIETY</div><h3>Deed of Title</h3><div>This document grants full stewardship of</div><div class="mn">${esc(L.museum)}</div>
-      <div>and its thirty treasures of ${esc(L.name)}<br>to <b>${esc(h.name)}</b>, ${esc(h.title)}</div><div style="margin-top:8px;font-size:14px">${new Date().toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})} · Final score ${fmtN(final)}</div>
-      <div class="seal">H·B</div><div class="sig">Prof. Har-Bur, Curator-General</div><button class="btn gold" id="dSign" style="margin-top:16px">Sign the deed ✍️</button>`;
+      <div>and its thirty treasures of ${esc(L.name)}<br>to <b>${esc(h.name)}</b>, ${esc(h.title)}</div><div style="margin-top:8px;font-size:14px">${new Date(dd).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})} · Final score ${fmtN(final)}</div>
+      <div class="seal">H·B</div><div class="sig">Prof. Har-Bur, Curator-General</div>${replay?'<button class="btn gold" id="dBack" style="margin-top:16px">Back to the museum 🏛️</button>':'<button class="btn gold" id="dSign" style="margin-top:16px">Sign the deed ✍️</button>'}`;
     el.appendChild(d);SFX.sfx('unroll');requestAnimationFrame(()=>requestAnimationFrame(()=>d.classList.add('open')));
     setTimeout(()=>{SFX.sfx('stamp');this.confetti()},1500);setTimeout(()=>SFX.sfx('promo'),1700);
-    $('#dSign',d).onclick=()=>{SFX.sfx('click');this.initials(li,final,tb,acc)};
+    if(replay)$('#dBack',d).onclick=()=>{SFX.sfx('click');this.endReplay()};
+    else $('#dSign',d).onclick=()=>{SFX.sfx('click');this.initials(li,final,tb,acc)};
   },
+  replayExit(){const el=$('#cut'),b=document.createElement('button');b.className='btn small';b.id='cutExit';b.textContent='← Back to museum';b.style.cssText='position:absolute;left:18px;top:16px;z-index:60';
+    b.onclick=e=>{e.stopPropagation();SFX.sfx('click');this.endReplay()};el.appendChild(b)},
+  endReplay(){const r=this.replay;this.replay=null;clearInterval(this.typer);$('#cut').onclick=null;if(r)this.openMuseum(r.li,r.from);else this.levels()},
   confetti(){
     const cv=$('#conf');if(!cv)return;cv.width=innerWidth;cv.height=innerHeight;const g=cv.getContext('2d');const ps=[];
     for(let i=0;i<220;i++)ps.push({x:innerWidth/2,y:innerHeight*.45,vx:(Math.random()-.5)*16,vy:-Math.random()*16-4,r:Math.random()*6,va:(Math.random()-.5)*.3,c:['#ffd27a','#ff5a8a','#5ee6c8','#fff','#7fb3ff','#f0a93a'][i%6],w:4+Math.random()*6});
@@ -2150,13 +2174,13 @@ const Game={
     $$('.tabs button',el).forEach(b=>b.onclick=()=>{SFX.sfx('click');this.scores(b.dataset.lv,next,hl)});
     $('#hsNext').onclick=()=>{SFX.sfx('click');next()};
   },
-  goldenKey(){
-    const P=this.prof;P.golden=true;this.save();
+  goldenKey(replay){
+    const P=this.prof;if(!replay){P.golden=true;this.save()}
     const el=$('#cut');
     el.innerHTML=`<div class="cimg" style="background-image:url(${imgURL('cut_key')})"></div><div class="raysBig"></div><div class="vign"></div><canvas id="conf" style="position:absolute;inset:0;pointer-events:none"></canvas>
       <div class="bigTitle" id="gk1">Five Museums. Five Deeds.</div>
       <div class="dlg panel" id="dlg"><div class="who">Professor Har-Bur, Curator-General</div><div id="dtx"></div><div class="cnext">click to continue ▸</div></div>`;
-    this.show('cut');this.music('key');
+    this.show('cut');this.music('key');if(replay)this.replayExit();
     setTimeout(()=>$('#gk1')&&$('#gk1').classList.add('on'),400);
     const lines=['Mesopotamia. Egypt. India. China. Greece. You have done what no archaeologist in our Society has ever done.',
       'This is the Golden Key of the Har-Bur Society. There are only a handful in the world.',
@@ -2165,7 +2189,7 @@ const Game={
     let k=0;const type=()=>{const t=lines[k];let n=0;const d=$('#dtx');clearInterval(this.typer);this.typer=setInterval(()=>{n+=2;d.textContent=t.slice(0,n);if(n%6===0)SFX.sfx('type');if(n>=t.length)clearInterval(this.typer)},22)};
     setTimeout(()=>{SFX.sfx('promo');this.confetti()},800);type();
     el.onclick=()=>{const d=$('#dtx');if(!d)return;if(d.textContent.length<lines[k].length){clearInterval(this.typer);d.textContent=lines[k];return}
-      k++;SFX.sfx('sparkle',1.5);if(k===2)$('#gk1').textContent='The Golden Key';if(k<lines.length)type();else{el.onclick=null;this.worldHall()}};
+      k++;SFX.sfx('sparkle',1.5);if(k===2)$('#gk1').textContent='The Golden Key';if(k<lines.length)type();else{el.onclick=null;if(replay)this.endReplay();else this.worldHall()}};
   },
   worldHall(){
     const el=$('#world');
@@ -2195,11 +2219,55 @@ const Game={
       $('#atl',b).innerHTML=`<h3 class="cin" style="color:var(--gold);font-size:22px">${esc(g.m[0])} <span style="opacity:.7;font-size:15px">· ${esc(g.m[1])}</span></h3><div class="crate" style="margin-top:8px">${g.items.map(([li,i])=>{const A=ART(li,i);return`<div class="it" data-li="${li}" data-i="${i}"><img src="${imgURL(A.img)}" alt=""><span>${esc(A.name)}</span><span style="opacity:.6;font-size:12px">${esc(LEVELS[li].museum)}</span></div>`}).join('')}</div>`;
       $$('#atl .it',b).forEach(it=>it.onclick=()=>{UI.close();UI.exhibit(+it.dataset.li,+it.dataset.i)})});
   },
+  /* ---------- curator mode: type "museum" anywhere (not in a text box) ---------- */
+  cheatOn:false,snap:null,cheatBuf:'',cheatT:0,replay:null,
+  cheatKey(e){
+    if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||!e.key||e.key.length!==1)return false;
+    const now=performance.now();if(now-this.cheatT>2500)this.cheatBuf='';this.cheatT=now;
+    this.cheatBuf=(this.cheatBuf+e.key.toLowerCase()).slice(-6);
+    if(this.cheatBuf==='museum'){this.cheatBuf='';this.cheatToggle();return true}
+    return false;
+  },
+  cheatClean(){ // drop any open modal / cutscene timers without running their callbacks
+    const m=$('#modal');if(m)m.classList.remove('on');UI.modalOpen=false;UI.onClose=null;Dig.paused=false;Dig.mouse.down=false;Dig.keys={};
+    clearInterval(this.typer);const c=$('#cut');if(c)c.onclick=null;this.victoryPending=false;this.replay=null;
+  },
+  cheatBadge(on){let b=$('#cheatBadge');if(on&&!b){b=document.createElement('div');b.id='cheatBadge';b.textContent='CURATOR MODE';document.body.appendChild(b)}else if(!on&&b)b.remove()},
+  cheatToggle(){
+    const dl=(this.scr==='dig'||(this.scr==='museum'&&this.musFrom==='dig'))&&Dig.L?Dig.li:null;
+    if(!this.cheatOn){
+      // keep the live dig in the in-memory profile (never in storage), then snapshot everything
+      if(dl!=null&&this.prof&&Dig.st&&Dig.tiles&&Dig.L&&this.prof.levels[Dig.L.id]===Dig.st){Dig.st.tiles=rleEnc(Dig.tiles);Dig.st.px=Dig.p.x;Dig.st.py=Dig.p.y}
+      this.snap={prof:this.prof?JSON.parse(JSON.stringify(this.prof)):null,slot:this.slot,scr:this.scr,digLi:dl};
+      this.cheatOn=true;Store.frozen=true;this.cheatClean();
+      if(!this.prof)this.prof=newProfile('amara');
+      const P=this.prof;
+      LEVELS.forEach((l,li)=>{P.unlocked[l.id]=true;const st=this.levelState(li);
+        if(!st.arts||st.arts.length<30)st.arts=[...Array(30).keys()].map(i=>({i,s:'x',x:0,y:0,first:true,ft:0,ex:Date.now()}));
+        else st.arts.forEach(a=>{a.s='x';a.first=true});
+        if(!st.tiles){Dig.gen(st.seed);st.tiles=rleEnc(Dig.tiles)} // a ready, empty site so "Visit site" never re-buries anything
+        st.done=true;
+        if(!P.deeds[l.id])P.deeds[l.id]={score:st.final||(20000+li*2500),time:Math.round(st.time)||3600,date:Date.now(),cheat:true}});
+      P.golden=true;
+      Dig.st=null;Dig.L=null;this.cheatBadge(true);
+      this.levels();SFX.sfx('unlock');
+      UI.toastScreen('🏛️ Curator mode ON — every site unlocked, all 150 artifacts on display. Type "museum" again to leave.','good');
+    }else{
+      const s=this.snap;this.snap=null;this.cheatOn=false;Store.frozen=false;this.cheatClean();this.cheatBadge(false);
+      this.prof=s.prof;this.slot=s.slot;Dig.st=null;Dig.L=null;
+      if(!s.prof||['title','boot'].includes(s.scr))this.title();
+      else if(['slots','heroes'].includes(s.scr))this.slots();
+      else if(s.digLi!=null)this.enterLevel(s.digLi);
+      else this.levels();
+      SFX.sfx('click');UI.toastScreen('Curator mode OFF — your game is back the way it was.');
+    }
+  },
   /* ---------- input & loop ---------- */
   input(){
     const D=Dig,cv=$('#game');
     addEventListener('keydown',e=>{
-      if(e.target.tagName==='INPUT')return;
+      if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;
+      if(this.cheatKey(e))return;
       if(this.scr==='dig'&&!UI.modalOpen){
         D.keys[e.code]=true;
         if(['Space','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();
@@ -2246,7 +2314,7 @@ const Game={
 UI.toastScreen=function(msg,cls=''){let box=$('#stoast');if(!box){box=document.createElement('div');box.id='stoast';box.style.cssText='position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none';document.body.appendChild(box)}
   const d=document.createElement('div');d.className='tst '+cls;d.textContent=msg;box.appendChild(d);setTimeout(()=>{d.style.transition='opacity .5s';d.style.opacity=0;setTimeout(()=>d.remove(),500)},3200)};
 /* ---------- test / debug hooks (used by automated tests) ---------- */
-window.HB={Game,Dig,UI,Store,LEVELS,HEROES,CAMP,BASE,CAMP_PROPS,PROP_PLANT,NEAR_R,
+window.HB={Game,Dig,UI,Store,LEVELS,HEROES,CAMP,BASE,CAMP_PROPS,PROP_SINK,NEAR_R,
   newGame(slot=0,hero='amara'){Game.slot=slot;Game.prof=newProfile(hero);Game.save();Game.levels()},
   arts(){return Dig.st.arts.map(a=>({...a}))},
   tp(x,y){Dig.p.x=x*TS+TS/2;Dig.p.y=y*TS;Dig.p.vx=Dig.p.vy=0;Dig.cam.x=Dig.p.x;Dig.cam.y=Dig.p.y},

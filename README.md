@@ -15,6 +15,9 @@ An anime-styled archaeology adventure for upper-middle-school players, inspired 
 - Museums: each find goes to the Curator's Desk for a question. A wrong answer re-buries the artifact at random. A right answer puts it in an interactive exhibit you can turn, zoom and read.
 - Scoring rewards fast finds, right answers, total time and accuracy. Three save slots, autosave, a victory deed cutscene, initials and a Hall of Fame.
 - Earn all five deeds to get the **Golden Key** cutscene and the Hall of All Museums, which includes an atlas of the real museums that hold each artifact.
+- **Replays:** once you earn a museum's deed, a **See deed!** button appears in that museum to rewatch the cutscene. In the Greece museum a **Golden Key** button replays the key cutscene once you have the key. Replays never change your score, saves or the Hall of Fame, and skip the initials step.
+- **Curator mode (preview cheat):** type `museum` on any screen (not inside a text box) to unlock all five sites and show all 150 artifacts, every deed and the Golden Key. Nothing is written to save slots or high scores. Type `museum` again to put everything back exactly as it was. While it is on, "Visit site" opens the sites with every artifact already on display.
+- Camp props (tent, sign, crates, barrels, lamppost, sieve, wheelbarrow, tripod) are planted into the ground, with grass/dirt drawn over their bases, so nothing floats.
 
 Built for a desktop browser with keyboard and mouse (it opens straight from file://).
 

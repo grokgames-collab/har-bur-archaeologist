@@ -231,3 +231,5 @@ table.hs tr.me td{background:rgba(255,210,122,.15)}
 .settings label{display:flex;align-items:center;gap:12px;margin:12px 0;font-size:17px}
 .settings input[type=range]{width:240px;accent-color:#ffbf55}
 @media (max-width:900px){.artCard,.exView,#heroes .wrap{flex-direction:column}.artPic,.exStage{width:100%}#heroes .grid{grid-template-columns:repeat(5,1fr)}}
+
+#cheatBadge{position:fixed;left:50%;top:0;transform:translateX(-50%);z-index:90;font-family:'Bungee';font-size:12px;letter-spacing:1.5px;color:#3a1f08;background:linear-gradient(180deg,#ffe7a8,#e3a63c);padding:3px 14px 2px;border-radius:0 0 10px 10px;pointer-events:none;box-shadow:0 2px 10px rgba(0,0,0,.5)}

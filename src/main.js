@@ -91,16 +91,16 @@ const Game={
     <div class="list">${LEVELS.map((l,i)=>{const un=P.unlocked[l.id],st=P.levels[l.id],ex=st?st.arts.filter(a=>a.s==='x').length:0;
       return`<div class="lv panel ${un?'':'locked'} ${flash===l.id?'unlocking':''}" data-li="${i}"><div class="num">${'I II III IV V'.split(' ')[i]}</div><div class="thumb" style="background-image:url(${imgURL(l.bg)})"></div>
       <div class="info"><div class="nm">${esc(l.name)}</div><div class="sb">${esc(l.sub)} · ${esc(l.era)}</div><div class="pr">${un?(P.deeds[l.id]?`🏛️ Deed earned: ${esc(l.museum)} · ${fmtN(P.deeds[l.id].score)} pts`:st?`${ex}/30 exhibits · ${fmtTime(st.time)} dug`:`Site: ${esc(l.site)}`):'🔒 Locked — enter this site’s code below'}</div></div>
-      ${un?`<button class="btn small" data-dig="${i}">${st&&!st.done?'⛏️ Continue':st&&st.done?'⛏️ New dig':'⛏️ Dig'}</button>${st?`<button class="btn small" data-mus="${i}">🏛️ Museum</button>`:''}`:lock}
+      ${un?`<button class="btn small" data-dig="${i}">${this.cheatOn?'⛏️ Visit site':st&&!st.done?'⛏️ Continue':st&&st.done?'⛏️ New dig':'⛏️ Dig'}</button>${st?`<button class="btn small" data-mus="${i}">🏛️ Museum</button>`:''}`:lock}
       ${P.deeds[l.id]?'<div class="ribbon">DEED</div>':''}</div>`}).join('')}</div>
     <div class="codeBox panel" id="codeBox"><span style="font-size:17px">🔑 Unlock code:</span><input id="code" maxlength="12" autocomplete="off" spellcheck="false" placeholder="?????"><button class="btn small gold" id="codeGo">Unlock</button></div>
     <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;justify-content:center">${P.golden?'<button class="btn gold" id="lWorld">🗝️ Hall of All Museums</button>':''}<button class="btn small" id="lHS">🏆 High Scores</button><button class="btn small" id="lHow">How to Dig</button><button class="btn small" id="lSet">⚙️ Settings</button></div></div>`;
     this.show('levels');this.music('map');
-    $('#lBack').onclick=()=>{SFX.sfx('click');this.slots()};
+    $('#lBack').onclick=()=>{SFX.sfx('click');if(this.cheatOn){UI.toastScreen('Type "museum" to leave Curator mode first.');return}this.slots()};
     $('#codeGo').onclick=()=>this.tryCode($('#code').value);
     $('#code').onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')this.tryCode($('#code').value)};
     $$('[data-dig]',el).forEach(b=>b.onclick=()=>{SFX.sfx('click');const li=+b.dataset.dig,st=P.levels[LEVELS[li].id];
-      if(st&&st.done){const m=UI.modal(`<h2>Start a fresh dig?</h2><p>You already earned the deed to ${esc(LEVELS[li].museum)}. A new dig re-buries all 30 artifacts in a brand-new site so you can chase a higher score. Your deed stays yours.</p><div style="display:flex;gap:10px;margin-top:16px"><button class="btn" data-close>Cancel</button><button class="btn gold" id="yNew">New dig</button></div>`,{width:'520px'});$('#yNew',m).onclick=()=>{UI.close();P.levels[LEVELS[li].id]=Dig.newLevelState(li);this.enterLevel(li)}}
+      if(st&&st.done&&!this.cheatOn){const m=UI.modal(`<h2>Start a fresh dig?</h2><p>You already earned the deed to ${esc(LEVELS[li].museum)}. A new dig re-buries all 30 artifacts in a brand-new site so you can chase a higher score. Your deed stays yours.</p><div style="display:flex;gap:10px;margin-top:16px"><button class="btn" data-close>Cancel</button><button class="btn gold" id="yNew">New dig</button></div>`,{width:'520px'});$('#yNew',m).onclick=()=>{UI.close();P.levels[LEVELS[li].id]=Dig.newLevelState(li);this.enterLevel(li)}}
       else this.enterLevel(li)});
     $$('[data-mus]',el).forEach(b=>b.onclick=()=>{SFX.sfx('click');this.openMuseum(+b.dataset.mus,'levels')});
     $$('.lv.locked',el).forEach(c=>c.onclick=()=>{$('#code').focus();SFX.sfx('deny')});
@@ -130,6 +130,7 @@ const Game={
   setTool(t){if(!TOOLS.includes(t))return;Dig.tool=t;Dig.dig.prog=0;SFX.sfx('click');UI.updTools()},
   autosave(){this.saveSoon=true},
   save(manual){
+    if(this.cheatOn){if(manual){SFX.sfx('deny');(this.scr==='dig'?UI.toast:UI.toastScreen).call(UI,'Curator mode is on — saving is switched off.','bad')}return false}
     if(this.slot===null||!this.prof)return false;
     if(Dig.st&&Dig.tiles&&this.prof.levels[Dig.L.id]===Dig.st){Dig.st.tiles=rleEnc(Dig.tiles);Dig.st.px=Dig.p.x;Dig.st.py=Dig.p.y}
     const ok=Store.saveSlot(this.slot,this.prof);
@@ -172,12 +173,14 @@ const Game={
     const n=st.arts.filter(a=>a.s==='x').length,cr=st.arts.filter(a=>a.s==='f').length;
     el.innerHTML=`<div class="mbg" id="mbg" style="background-image:url(${imgURL(L.mus)})"></div><div class="bgdim" style="background:linear-gradient(180deg,rgba(0,0,0,.25),rgba(0,0,0,.15) 50%,rgba(0,0,0,.7))"></div>
       <div class="top"><div class="mname">${esc(L.museum)}</div><span style="font-size:18px">Exhibits <b style="color:var(--gold)">${n}/30</b></span>
-      ${ro?'':`<button class="btn gold small" id="mDesk">🧑‍🏫 Curator's Desk (${cr})</button>`}<button class="btn small" id="mBack">${this.musFrom==='dig'?'⛏️ Back to dig':'← Back'}</button></div>
+      ${ro?'':`<button class="btn gold small" id="mDesk">🧑‍🏫 Curator's Desk (${cr})</button>`}${this.prof.deeds[L.id]?'<button class="btn gold small" id="mDeed">📜 See deed!</button>':''}${L.id==='greece'&&this.prof.golden?'<button class="btn gold small" id="mKey">🗝️ Golden Key</button>':''}<button class="btn small" id="mBack">${this.musFrom==='dig'?'⛏️ Back to dig':'← Back'}</button></div>
       <div id="hall">${L.arts.map((_,i)=>{const a=st.arts.find(x=>x.i===i),on=a&&a.s==='x';const A=ART(li,i);
         return`<div class="case ${on?'full':''}" data-i="${i}"><div class="spot"></div><div class="glass">${on?`<img src="${imgURL(A.img)}" alt="" style="animation-delay:${-(i%7)*.6}s">`:'<div class="q">?</div>'}</div><div class="ped">${on?esc(A.name):'Case '+String(i+1).padStart(2,'0')}</div></div>`}).join('')}</div>`;
     this.show('museum');this.music(L.museumMusic);
     $('#mBack').onclick=()=>{SFX.sfx('click');if(this.musFrom==='dig'){this.show('dig');this.music(L.music)}else if(this.musFrom==='world')this.worldHall();else this.levels()};
     if($('#mDesk'))$('#mDesk').onclick=()=>{SFX.sfx('click');this.desk(li)};
+    if($('#mDeed'))$('#mDeed').onclick=()=>{SFX.sfx('click');this.replay={li,from:this.musFrom};this.victory(li,true)};
+    if($('#mKey'))$('#mKey').onclick=()=>{SFX.sfx('click');this.replay={li,from:this.musFrom};this.goldenKey(true)};
     $$('.case.full',el).forEach(c=>c.onclick=()=>UI.exhibit(li,+c.dataset.i));
     $$('.case:not(.full)',el).forEach(c=>c.onclick=()=>{SFX.sfx('deny');UI.toastScreen('This case is waiting for an artifact. Dig it up and identify it at the Curator’s Desk!')});
     const hall=$('#hall'),bg=$('#mbg');
@@ -204,15 +207,20 @@ const Game={
     Dig.rehide(a);this.save();return -100;
   },
   /* ---------- victory & deed ---------- */
-  victory(li){
+  /* replay=true: re-watch the deed cutscene from the museum. Reads the stored deed; never changes score, deeds or saves, and skips initials. */
+  victory(li,replay){
     const L=LEVELS[li],st=this.levelState(li),h=this.hero(),P=this.prof;
-    const tb=Math.max(0,Math.round(10000*(1-st.time/7200))),acc=st.stats.correct+st.stats.wrong?Math.round(3000*st.stats.correct/(st.stats.correct+st.stats.wrong)):0;
-    const final=st.score+5000+tb+acc;
-    st.done=true;st.final=final;P.deeds[L.id]={score:final,time:Math.round(st.time),date:Date.now()};this.save();
+    let final,tb=0,acc=0;
+    if(replay){final=(P.deeds[L.id]||{}).score||0}
+    else{
+      tb=Math.max(0,Math.round(10000*(1-st.time/7200)));acc=st.stats.correct+st.stats.wrong?Math.round(3000*st.stats.correct/(st.stats.correct+st.stats.wrong)):0;
+      final=st.score+5000+tb+acc;
+      st.done=true;st.final=final;P.deeds[L.id]={score:final,time:Math.round(st.time),date:Date.now()};this.save();
+    }
     const el=$('#cut');
     el.innerHTML=`<div class="cimg" style="background-image:url(${imgURL('cut_deed')})"></div><div class="vign"></div><canvas id="conf" style="position:absolute;inset:0;pointer-events:none"></canvas>
       <div class="dlg panel" id="dlg"><div class="who">Professor Har-Bur, Curator-General</div><div id="dtx"></div><div class="cnext">click to continue ▸</div></div>`;
-    this.show('cut');this.music('deed');
+    this.show('cut');this.music('deed');if(replay)this.replayExit();
     const lines=[`${h.name}! Come in, come in. I have just walked through every gallery of ${L.museum}.`,
       `Thirty treasures of ${L.name} — excavated with patience, identified with care, and displayed for the whole world to learn from.`,
       `That is what real archaeology is: not treasure hunting, but protecting the stories of people who lived thousands of years ago.`,
@@ -221,19 +229,23 @@ const Game={
     const type=()=>{const t=lines[k];let n=0;const d=$('#dtx');clearInterval(this.typer);this.typer=setInterval(()=>{n+=2;d.textContent=t.slice(0,n);if(n%6===0)SFX.sfx('type');if(n>=t.length)clearInterval(this.typer)},22)};
     type();
     el.onclick=()=>{const d=$('#dtx');if(!d)return;if(d.textContent.length<lines[k].length){clearInterval(this.typer);d.textContent=lines[k];return}
-      k++;SFX.sfx('click');if(k<lines.length)type();else{el.onclick=null;this.deed(li,final,tb,acc)}};
+      k++;SFX.sfx('click');if(k<lines.length)type();else{el.onclick=null;this.deed(li,final,tb,acc,replay)}};
   },
-  deed(li,final,tb,acc){
-    const L=LEVELS[li],h=this.hero(),st=this.levelState(li),el=$('#cut');
+  deed(li,final,tb,acc,replay){
+    const L=LEVELS[li],h=this.hero(),st=this.levelState(li),el=$('#cut'),dd=(this.prof.deeds[L.id]||{}).date||Date.now();
     $('#dlg').remove();
     const d=document.createElement('div');d.className='deed';
     d.innerHTML=`<div style="letter-spacing:6px;font-size:14px">THE HAR-BUR ARCHAEOLOGICAL SOCIETY</div><h3>Deed of Title</h3><div>This document grants full stewardship of</div><div class="mn">${esc(L.museum)}</div>
-      <div>and its thirty treasures of ${esc(L.name)}<br>to <b>${esc(h.name)}</b>, ${esc(h.title)}</div><div style="margin-top:8px;font-size:14px">${new Date().toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})} · Final score ${fmtN(final)}</div>
-      <div class="seal">H·B</div><div class="sig">Prof. Har-Bur, Curator-General</div><button class="btn gold" id="dSign" style="margin-top:16px">Sign the deed ✍️</button>`;
+      <div>and its thirty treasures of ${esc(L.name)}<br>to <b>${esc(h.name)}</b>, ${esc(h.title)}</div><div style="margin-top:8px;font-size:14px">${new Date(dd).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})} · Final score ${fmtN(final)}</div>
+      <div class="seal">H·B</div><div class="sig">Prof. Har-Bur, Curator-General</div>${replay?'<button class="btn gold" id="dBack" style="margin-top:16px">Back to the museum 🏛️</button>':'<button class="btn gold" id="dSign" style="margin-top:16px">Sign the deed ✍️</button>'}`;
     el.appendChild(d);SFX.sfx('unroll');requestAnimationFrame(()=>requestAnimationFrame(()=>d.classList.add('open')));
     setTimeout(()=>{SFX.sfx('stamp');this.confetti()},1500);setTimeout(()=>SFX.sfx('promo'),1700);
-    $('#dSign',d).onclick=()=>{SFX.sfx('click');this.initials(li,final,tb,acc)};
+    if(replay)$('#dBack',d).onclick=()=>{SFX.sfx('click');this.endReplay()};
+    else $('#dSign',d).onclick=()=>{SFX.sfx('click');this.initials(li,final,tb,acc)};
   },
+  replayExit(){const el=$('#cut'),b=document.createElement('button');b.className='btn small';b.id='cutExit';b.textContent='← Back to museum';b.style.cssText='position:absolute;left:18px;top:16px;z-index:60';
+    b.onclick=e=>{e.stopPropagation();SFX.sfx('click');this.endReplay()};el.appendChild(b)},
+  endReplay(){const r=this.replay;this.replay=null;clearInterval(this.typer);$('#cut').onclick=null;if(r)this.openMuseum(r.li,r.from);else this.levels()},
   confetti(){
     const cv=$('#conf');if(!cv)return;cv.width=innerWidth;cv.height=innerHeight;const g=cv.getContext('2d');const ps=[];
     for(let i=0;i<220;i++)ps.push({x:innerWidth/2,y:innerHeight*.45,vx:(Math.random()-.5)*16,vy:-Math.random()*16-4,r:Math.random()*6,va:(Math.random()-.5)*.3,c:['#ffd27a','#ff5a8a','#5ee6c8','#fff','#7fb3ff','#f0a93a'][i%6],w:4+Math.random()*6});
@@ -261,13 +273,13 @@ const Game={
     $$('.tabs button',el).forEach(b=>b.onclick=()=>{SFX.sfx('click');this.scores(b.dataset.lv,next,hl)});
     $('#hsNext').onclick=()=>{SFX.sfx('click');next()};
   },
-  goldenKey(){
-    const P=this.prof;P.golden=true;this.save();
+  goldenKey(replay){
+    const P=this.prof;if(!replay){P.golden=true;this.save()}
     const el=$('#cut');
     el.innerHTML=`<div class="cimg" style="background-image:url(${imgURL('cut_key')})"></div><div class="raysBig"></div><div class="vign"></div><canvas id="conf" style="position:absolute;inset:0;pointer-events:none"></canvas>
       <div class="bigTitle" id="gk1">Five Museums. Five Deeds.</div>
       <div class="dlg panel" id="dlg"><div class="who">Professor Har-Bur, Curator-General</div><div id="dtx"></div><div class="cnext">click to continue ▸</div></div>`;
-    this.show('cut');this.music('key');
+    this.show('cut');this.music('key');if(replay)this.replayExit();
     setTimeout(()=>$('#gk1')&&$('#gk1').classList.add('on'),400);
     const lines=['Mesopotamia. Egypt. India. China. Greece. You have done what no archaeologist in our Society has ever done.',
       'This is the Golden Key of the Har-Bur Society. There are only a handful in the world.',
@@ -276,7 +288,7 @@ const Game={
     let k=0;const type=()=>{const t=lines[k];let n=0;const d=$('#dtx');clearInterval(this.typer);this.typer=setInterval(()=>{n+=2;d.textContent=t.slice(0,n);if(n%6===0)SFX.sfx('type');if(n>=t.length)clearInterval(this.typer)},22)};
     setTimeout(()=>{SFX.sfx('promo');this.confetti()},800);type();
     el.onclick=()=>{const d=$('#dtx');if(!d)return;if(d.textContent.length<lines[k].length){clearInterval(this.typer);d.textContent=lines[k];return}
-      k++;SFX.sfx('sparkle',1.5);if(k===2)$('#gk1').textContent='The Golden Key';if(k<lines.length)type();else{el.onclick=null;this.worldHall()}};
+      k++;SFX.sfx('sparkle',1.5);if(k===2)$('#gk1').textContent='The Golden Key';if(k<lines.length)type();else{el.onclick=null;if(replay)this.endReplay();else this.worldHall()}};
   },
   worldHall(){
     const el=$('#world');
@@ -306,11 +318,55 @@ const Game={
       $('#atl',b).innerHTML=`<h3 class="cin" style="color:var(--gold);font-size:22px">${esc(g.m[0])} <span style="opacity:.7;font-size:15px">· ${esc(g.m[1])}</span></h3><div class="crate" style="margin-top:8px">${g.items.map(([li,i])=>{const A=ART(li,i);return`<div class="it" data-li="${li}" data-i="${i}"><img src="${imgURL(A.img)}" alt=""><span>${esc(A.name)}</span><span style="opacity:.6;font-size:12px">${esc(LEVELS[li].museum)}</span></div>`}).join('')}</div>`;
       $$('#atl .it',b).forEach(it=>it.onclick=()=>{UI.close();UI.exhibit(+it.dataset.li,+it.dataset.i)})});
   },
+  /* ---------- curator mode: type "museum" anywhere (not in a text box) ---------- */
+  cheatOn:false,snap:null,cheatBuf:'',cheatT:0,replay:null,
+  cheatKey(e){
+    if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||!e.key||e.key.length!==1)return false;
+    const now=performance.now();if(now-this.cheatT>2500)this.cheatBuf='';this.cheatT=now;
+    this.cheatBuf=(this.cheatBuf+e.key.toLowerCase()).slice(-6);
+    if(this.cheatBuf==='museum'){this.cheatBuf='';this.cheatToggle();return true}
+    return false;
+  },
+  cheatClean(){ // drop any open modal / cutscene timers without running their callbacks
+    const m=$('#modal');if(m)m.classList.remove('on');UI.modalOpen=false;UI.onClose=null;Dig.paused=false;Dig.mouse.down=false;Dig.keys={};
+    clearInterval(this.typer);const c=$('#cut');if(c)c.onclick=null;this.victoryPending=false;this.replay=null;
+  },
+  cheatBadge(on){let b=$('#cheatBadge');if(on&&!b){b=document.createElement('div');b.id='cheatBadge';b.textContent='CURATOR MODE';document.body.appendChild(b)}else if(!on&&b)b.remove()},
+  cheatToggle(){
+    const dl=(this.scr==='dig'||(this.scr==='museum'&&this.musFrom==='dig'))&&Dig.L?Dig.li:null;
+    if(!this.cheatOn){
+      // keep the live dig in the in-memory profile (never in storage), then snapshot everything
+      if(dl!=null&&this.prof&&Dig.st&&Dig.tiles&&Dig.L&&this.prof.levels[Dig.L.id]===Dig.st){Dig.st.tiles=rleEnc(Dig.tiles);Dig.st.px=Dig.p.x;Dig.st.py=Dig.p.y}
+      this.snap={prof:this.prof?JSON.parse(JSON.stringify(this.prof)):null,slot:this.slot,scr:this.scr,digLi:dl};
+      this.cheatOn=true;Store.frozen=true;this.cheatClean();
+      if(!this.prof)this.prof=newProfile('amara');
+      const P=this.prof;
+      LEVELS.forEach((l,li)=>{P.unlocked[l.id]=true;const st=this.levelState(li);
+        if(!st.arts||st.arts.length<30)st.arts=[...Array(30).keys()].map(i=>({i,s:'x',x:0,y:0,first:true,ft:0,ex:Date.now()}));
+        else st.arts.forEach(a=>{a.s='x';a.first=true});
+        if(!st.tiles){Dig.gen(st.seed);st.tiles=rleEnc(Dig.tiles)} // a ready, empty site so "Visit site" never re-buries anything
+        st.done=true;
+        if(!P.deeds[l.id])P.deeds[l.id]={score:st.final||(20000+li*2500),time:Math.round(st.time)||3600,date:Date.now(),cheat:true}});
+      P.golden=true;
+      Dig.st=null;Dig.L=null;this.cheatBadge(true);
+      this.levels();SFX.sfx('unlock');
+      UI.toastScreen('🏛️ Curator mode ON — every site unlocked, all 150 artifacts on display. Type "museum" again to leave.','good');
+    }else{
+      const s=this.snap;this.snap=null;this.cheatOn=false;Store.frozen=false;this.cheatClean();this.cheatBadge(false);
+      this.prof=s.prof;this.slot=s.slot;Dig.st=null;Dig.L=null;
+      if(!s.prof||['title','boot'].includes(s.scr))this.title();
+      else if(['slots','heroes'].includes(s.scr))this.slots();
+      else if(s.digLi!=null)this.enterLevel(s.digLi);
+      else this.levels();
+      SFX.sfx('click');UI.toastScreen('Curator mode OFF — your game is back the way it was.');
+    }
+  },
   /* ---------- input & loop ---------- */
   input(){
     const D=Dig,cv=$('#game');
     addEventListener('keydown',e=>{
-      if(e.target.tagName==='INPUT')return;
+      if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;
+      if(this.cheatKey(e))return;
       if(this.scr==='dig'&&!UI.modalOpen){
         D.keys[e.code]=true;
         if(['Space','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();
@@ -357,7 +413,7 @@ const Game={
 UI.toastScreen=function(msg,cls=''){let box=$('#stoast');if(!box){box=document.createElement('div');box.id='stoast';box.style.cssText='position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none';document.body.appendChild(box)}
   const d=document.createElement('div');d.className='tst '+cls;d.textContent=msg;box.appendChild(d);setTimeout(()=>{d.style.transition='opacity .5s';d.style.opacity=0;setTimeout(()=>d.remove(),500)},3200)};
 /* ---------- test / debug hooks (used by automated tests) ---------- */
-window.HB={Game,Dig,UI,Store,LEVELS,HEROES,CAMP,BASE,CAMP_PROPS,PROP_PLANT,NEAR_R,
+window.HB={Game,Dig,UI,Store,LEVELS,HEROES,CAMP,BASE,CAMP_PROPS,PROP_SINK,NEAR_R,
   newGame(slot=0,hero='amara'){Game.slot=slot;Game.prof=newProfile(hero);Game.save();Game.levels()},
   arts(){return Dig.st.arts.map(a=>({...a}))},
   tp(x,y){Dig.p.x=x*TS+TS/2;Dig.p.y=y*TS;Dig.p.vx=Dig.p.vy=0;Dig.cam.x=Dig.p.x;Dig.cam.y=Dig.p.y},

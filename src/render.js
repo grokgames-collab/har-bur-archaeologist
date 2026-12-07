@@ -49,6 +49,8 @@ const Render={
     const x0=Math.max(0,Math.floor(-ox/z/TS)-1),x1=Math.min(WW-1,Math.ceil((W-ox)/z/TS)+1),y0=Math.max(0,Math.floor(-oy/z/TS)-1),y1=Math.min(WH-1,Math.ceil((H-oy)/z/TS)+1);
     const tiles=D.tiles,strat=D.strat,hint=D.hint,TT=T.ter;
     const sol=(x,y)=>x<0||x>=WW||y>=WH?true:y<0?false:tiles[y*WW+x]>=2;
+    /* camp props go BEHIND the ground tiles: dirt + grass are painted over their bases so nothing floats */
+    if(x0<CAMP+4)this.camp(c,t,L);
     for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
       const i=y*WW+x,tt=tiles[i];
       if(tt===T_AIR){ // natural slope ramps soften the surface staircase
@@ -98,10 +100,10 @@ const Render={
       c.strokeStyle=rgba(shade(L.soil[sc][0],-.35),.8);c.lineWidth=2.5;c.beginPath();c.ellipse(X,Y,TS*.8,TS*.72,0,0,7);c.stroke();
       c.strokeStyle=rgba(shade(L.soil[sc][0],.25),.5);c.lineWidth=1;c.beginPath();c.ellipse(X,Y-1,TS*.82,TS*.74,0,Math.PI*1.05,Math.PI*1.95);c.stroke();
     }
+    if(x0<CAMP+4)this.fringe(c,t,L);
     /* lamps */
     for(const l of D.st.lamps){if(l[0]<x0||l[0]>x1||l[1]<y0||l[1]>y1)continue;this.lamp(c,l[0]*TS+TS/2,l[1]*TS+6,t)}
     /* base camp */
-    if(x0<CAMP+4)this.camp(c,t,L);
     /* target highlight & cracks */
     const tg=D.target();
     if(tg&&tg.t>=2&&D.on&&!D.paused){
@@ -185,23 +187,29 @@ const Render={
     c.save();c.translate(x,y-4);c.rotate(sw);c.strokeStyle='rgba(40,30,20,.9)';c.lineWidth=1;c.beginPath();c.moveTo(0,-4);c.lineTo(0,2);c.stroke();c.drawImage(im,-w/2,1,w,h);c.restore();
     c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.35+.1*Math.sin(t*11+x);c.drawImage(Dig.tex.glowWarm,x-26,y-12,52,52);c.restore();
   },
+  /* foreground ground-cover painted OVER every prop base: soil mounds + pebbles (sand/dust sites) or grass tufts (green sites) */
+  fringe(c,t,L){
+    const sandy=L.weather==='sand'||L.weather==='dust',base=L.soil[0][0];
+    for(const pr of CAMP_PROPS){const gy=Dig.footY(pr.x,pr.w),n=Math.max(4,Math.round(pr.w/8)),x0=pr.x-pr.w*.52,sw=pr.w*1.04,sd=(pr.x|0)+7;
+      for(let k=0;k<n;k++){const r1=hash2(k,sd,31),r2=hash2(k,sd,32),r3=hash2(k,sd,33);const x=x0+(k+r1*.8)/n*sw,rx=4+r2*8,ry=1.4+r3*2.4;
+        c.fillStyle=sandy?shade(base,r3*.07-.03):shade(mix(base,'#4d6b25',.35),r3*.12-.04);c.beginPath();c.ellipse(x,gy+.8,rx,ry,0,Math.PI,2*Math.PI);c.fill();
+        if(r1>.55){c.fillStyle=`rgba(0,0,0,${.10+.08*r2})`;c.beginPath();c.ellipse(x+rx*.15,gy+1.2,rx*.9,.9,0,0,7);c.fill()}}
+      const m=Math.round(pr.w/9);
+      for(let k=0;k<m;k++){const r1=hash2(k,sd,41),r2=hash2(k,sd,42),x=x0+(k+r1)/m*sw;
+        if(sandy||r2<.22){const pc=mix(base,'#6a5636',.55);c.fillStyle=shade(pc,-.12);c.beginPath();c.ellipse(x,gy-.2,1.6+r2*2.4,1.1+r2*1.4,0,Math.PI,2*Math.PI);c.fill();c.fillStyle=shade(pc,.25);c.fillRect(x-.6,gy-1.6-r2,1.3,.8)}
+        if(!sandy){const g=['#86ab3f','#5f8a30','#a2c150','#6d9636'][(r1*4)|0],hh=4+r2*7,sway=Math.sin(t*1.7+k*1.3+pr.x)*1.3;c.strokeStyle=g;c.lineWidth=1.3;c.lineCap='round';c.beginPath();c.moveTo(x,gy+1);c.quadraticCurveTo(x+sway*.4,gy-hh*.55,x+sway+(r1-.5)*3,gy-hh);c.stroke()}}}
+  },
+  propDraw(c,pr,contact){const im=PIC['prop_'+pr.n];if(!im||!im.width)return null;const sc=pr.w/im.width,h=im.height*sc;
+    if(pr.rot){const px=pr.x-pr.w/2+pr.pivot[0]*sc;c.save();c.translate(px,contact);c.rotate(pr.rot*Math.PI/180);c.drawImage(im,-pr.pivot[0]*sc,-(pr.pivot[1]+1)*sc,pr.w,h);c.restore()}
+    else c.drawImage(im,pr.x-pr.w/2,contact-(pr.foot+1)*sc,pr.w,h);
+    return{sc,h,top:contact-(pr.foot+1)*sc}},
   camp(c,t,L){
-    const P=(pr)=>{const im=PIC['prop_'+pr.n];if(!im||!im.width)return null;const m=Dig.propMeta(pr.n),sc=pr.w/m.w,h=pr.w*im.height/im.width,gy=Dig.footY(pr.x,pr.w),contact=gy+PROP_PLANT,top=contact-(m.ob+1)*sc;
-      // tight soft AO right at the visible feet — not a hovering drop-shadow
-      c.fillStyle='rgba(20,10,4,.26)';c.beginPath();c.ellipse(pr.x,contact-0.5,Math.min(pr.w*.34,pr.w>140?pr.w*.36:26),3.1,0,0,7);c.fill();
-      c.fillStyle='rgba(10,6,2,.2)';c.beginPath();c.ellipse(pr.x,contact-0.2,Math.min(pr.w*.16,14),1.6,0,0,7);c.fill();
-      c.drawImage(im,pr.x-pr.w/2,top,pr.w,h);return{h,gy,top,contact,sc}};
-    for(const pr of CAMP_PROPS){if(pr.n==='sign')continue;P(pr)}
-    const sg=CAMP_PROPS.find(pr=>pr.n==='sign'), sh=sg?P(sg):null;
-    if(sh){
-      // Sign board (source 255x259) occupies y=36..152 — center the two lines in that rectangle
-      const bt=sh.top+sh.h*(36/259), bb=sh.top+sh.h*(152/259), mid=(bt+bb)/2;
-      c.fillStyle='#3a1f0a';c.textAlign='center';c.textBaseline='middle';
-      c.font='15px Bungee';c.fillText('MUSEUM',sg.x,mid-9);
-      c.font='600 12px Fredoka';c.fillText('press M',sg.x,mid+10);
-      c.textBaseline='alphabetic';
-    }
-    const gyM=Dig.footY(11*TS,320)+PROP_PLANT,gyL=Dig.footY(5.3*TS,40)+PROP_PLANT;
+    for(const pr of CAMP_PROPS){const lay=Dig.propLayout(pr),d=this.propDraw(c,pr,lay.contact);
+      if(d&&pr.n==='sign'){ // centre both lines in the board rectangle (source rows 36..152)
+        const mid=(d.top+36*d.sc+d.top+152*d.sc)/2;
+        c.fillStyle='#3a1f0a';c.textAlign='center';c.textBaseline='middle';
+        c.font='15px Bungee';c.fillText('MUSEUM',pr.x,mid-9);c.font='600 12px Fredoka';c.fillText('press M',pr.x,mid+10);c.textBaseline='alphabetic'}}
+    const gyM=Dig.footY(11*TS,320),gyL=Dig.footY(5.3*TS,40);
     c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.25+.05*Math.sin(t*3);c.drawImage(Dig.tex.glowWarm,11*TS-80,gyM-140,160,160);c.globalAlpha=.3;c.drawImage(Dig.tex.glowWarm,5.3*TS+2-30,gyL-110,60,60);c.restore();
   },
   hero(c,h,p,t,tg){

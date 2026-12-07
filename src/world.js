@@ -5,13 +5,17 @@ const T_AIR=0,T_DUG=1,T_SOIL=2,T_ROCK=3,T_BRICK=4,T_BED=5;
 const TOOLS=['pick','shovel','trowel','brush'];
 const TOOLNAME={pick:'Pickaxe',shovel:'Shovel',trowel:'Trowel',brush:'Brush'};
 const REACH=2.7;
-/* camp props: x is the centre in world pixels, w is draw width. PROP_PLANT sinks the visible (opaque) feet into the dirt/grass. */
-const PROP_PLANT=4, NEAR_R=3;
+/* Camp props. x = centre (world px), w = draw width. `foot` = source-image row of the SHALLOWEST ground-contact foot
+   (the art is drawn in perspective, so legs/wheels/posts end at different heights); `deep` = deepest opaque row.
+   The shallowest foot is planted PROP_SINK world px below the ground line and the ground tiles are drawn OVER the prop,
+   so every foot is buried and nothing can hover. `rot`/`pivot` tilt a prop (barrow) so legs and wheel meet the same ground. */
+const PROP_SINK=6, NEAR_R=3;
 const CAMP_PROPS=[
-  {n:'barrels',x:3.2*TS,w:64},{n:'lamppost',x:5.3*TS,w:40},
-  {n:'museum',x:11*TS,w:320},{n:'sign',x:17.6*TS,w:100},
-  {n:'crates',x:21*TS,w:96},{n:'sieve',x:24.6*TS,w:90},
-  {n:'supply',x:29*TS,w:150},{n:'barrow',x:33.2*TS,w:78},{n:'tripod',x:35.6*TS,w:46}
+  {n:'barrels',x:3.2*TS,w:64,foot:216,deep:226},{n:'lamppost',x:5.3*TS,w:40,foot:279,deep:280},
+  {n:'museum',x:11*TS,w:320,foot:253,deep:274},{n:'sign',x:17.6*TS,w:100,foot:245,deep:256},
+  {n:'crates',x:21*TS,w:96,foot:236,deep:245},{n:'sieve',x:24.6*TS,w:90,foot:212,deep:249},
+  {n:'supply',x:29*TS,w:150,foot:210,deep:238},{n:'barrow',x:33.2*TS,w:78,foot:212,deep:212,pivot:[260,212],rot:-11.3},
+  {n:'tripod',x:35.6*TS,w:46,foot:279,deep:315}
 ];
 const Dig={
   on:false,paused:false,L:null,li:0,st:null,hero:null,
@@ -103,14 +107,11 @@ const Dig={
   /* highest (largest Y) ground under a horizontal footprint, so a prop never hangs over a dip */
   footY(cx,w){let y=this.groundY(cx-w/2);for(let i=1;i<=8;i++)y=Math.max(y,this.groundY(cx-w/2+w*i/8));return y},
   campPad(tx,ty){return tx>=0&&tx<CAMP&&ty>=0&&ty<this.surf[tx]+3},
-  propMeta(n){if(!this._pm)this._pm={};if(this._pm[n])return this._pm[n];const im=PIC['prop_'+n];if(!im||!im.width)return this._pm[n]={ob:0,h:1,w:1};
-    try{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.drawImage(im,0,0);const d=g.getImageData(0,0,im.width,im.height).data,W=im.width,H=im.height;let ob=H-1;
-      for(let y=H-1;y>=0;y--){let hit=false;for(let x=0;x<W;x++)if(d[(y*W+x)*4+3]>24){hit=true;break}if(hit){ob=y;break}}
-      return this._pm[n]={ob,h:H,w:W}}catch(e){return this._pm[n]={ob:im.height-1,h:im.height,w:im.width}}},
-  /* world Y of a prop's visible (opaque) base once planted into the dirt */
-  propOpaqueY(p){return this.footY(p.x,p.w)+PROP_PLANT},
-  propDrawTop(p){const m=this.propMeta(p.n),sc=p.w/m.w;return this.propOpaqueY(p)-(m.ob+1)*sc},
-  campFootings(){return CAMP_PROPS.map(p=>{const gy=this.footY(p.x,p.w),pts=[];for(let i=0;i<=8;i++)pts.push(this.groundY(p.x-p.w/2+p.w*i/8));const opaqueY=this.propOpaqueY(p);return{n:p.n,x:p.x,w:p.w,plant:PROP_PLANT,groundY:gy,opaqueY,baseY:opaqueY,minG:Math.min(...pts),maxG:Math.max(...pts)}})},
+  /* where a prop sits: shallowest foot at groundY+PROP_SINK; everything below the ground line is covered by the tiles */
+  propLayout(p){const im=PIC['prop_'+p.n],sc=p.w/(im&&im.width||p.w),h=(im&&im.height||p.w)*sc,gy=this.footY(p.x,p.w),contact=gy+PROP_SINK;
+    return{sc,h,gy,contact,top:contact-(p.foot+1)*sc,bury:PROP_SINK+(p.deep-p.foot)*sc}},
+  campFootings(){return CAMP_PROPS.map(p=>{const L=this.propLayout(p),pts=[];for(let i=0;i<=8;i++)pts.push(this.groundY(p.x-p.w/2+p.w*i/8));
+    return{n:p.n,x:p.x,w:p.w,sink:PROP_SINK,groundY:L.gy,footY:L.contact,bury:L.bury,h:L.h,minG:Math.min(...pts),maxG:Math.max(...pts)}})},
   /* ground shadow under the player: always at the floor beneath the feet, never on the sprite */
   shadow(){const p=this.p,gy=this.groundY(p.x,p.y),rise=Math.max(0,gy-p.y),k=clamp(1-rise/(5.5*TS),0,1);const a=.30*k,rx=13*(.42+.58*k),ry=3.4*(.4+.6*k);return{x:p.x,y:gy,rise,k,a,rx,ry}},
   near:{on:false,d:99,pulse:0,entered:false},

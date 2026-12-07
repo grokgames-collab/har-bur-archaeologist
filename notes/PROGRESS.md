@@ -46,3 +46,9 @@ Plan:
 - Museum sign: "MUSEUM" / "press M" centered on the board (source y 36–152).
 - Tests: opaque base within 2px of ground+plant at all 5 sites; shadow stays at ground Y during a jump; warning on at 2–3 tiles, off outside, no direction. 73/73 pass.
 - Shots: shots/g5_camp_greece.png, g5_camp_meso.png, g5_jump.png, g5_near.png (1920x1080).
+
+## Round 5: planted props, Curator mode, replays (2026-12-07)
+- Camp props: per-prop `foot`/`deep` source rows in CAMP_PROPS (perspective art has legs that end at different rows), shallowest foot seated PROP_SINK=6px below the ground line, so deeper legs/wheels end 6-25px below it. The camp is drawn BEFORE the tiles so the grass/dirt crust overlays the bases, plus a foreground `fringe()` of soil mounds, pebbles and grass blades. Wheelbarrow is tilted so both wheel and legs touch the ground. Pixel audit: no base column ends more than 1.5px above the ground line at any prop.
+- Cheat "museum": global typed sequence (ignored in input fields, 2.5s idle reset, case-insensitive). Snapshot of prof in memory; Store.frozen blocks saveSlot/addScore/delSlot; unlocks all, 150 exhibits, 5 deeds (marked cheat:true), golden key. Typing again restores the snapshot and returns to the screen you were on (title, slots, the same dig with tiles and position, or the level list). 'Back to expeditions' is disabled while it is on.
+- Museum buttons: #mDeed 'See deed!' (deed earned or cheat) and #mKey 'Golden Key' (Greece, key earned or cheat). Replays flow through victory/deed/goldenKey(replay=true): stored score/date, no saves, no initials, 'Back to the museum' and an early-exit button.
+- Tests: 104/104 pass. Shots: shots/g8_zoom_*.png (camp crops), r5_museum_see_deed_and_golden_key_greece.png, r5_deed_replay.png, r5_goldenkey_replay.png (1920x1080; shots/ is git-ignored).

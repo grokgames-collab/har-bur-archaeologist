@@ -33,10 +33,11 @@ const Store={
   set(k,v){const s=JSON.stringify(v);if(this.ok){try{localStorage.setItem(k,s)}catch(e){console.warn('save failed',e);return false}}else this.mem[k]=s;return true},
   del(k){if(this.ok)localStorage.removeItem(k);else delete this.mem[k]},
   slot(i){return this.get('harbur_slot'+i)},
-  saveSlot(i,d){d.updated=Date.now();return this.set('harbur_slot'+i,d)},
-  delSlot(i){this.del('harbur_slot'+i)},
+  frozen:false, /* curator mode: nothing may be written to save slots or the high-score table */
+  saveSlot(i,d){if(this.frozen)return false;d.updated=Date.now();return this.set('harbur_slot'+i,d)},
+  delSlot(i){if(this.frozen)return;this.del('harbur_slot'+i)},
   scores(){return this.get('harbur_scores')||{}},
-  addScore(lv,e){const all=this.scores();const l=all[lv]||[];e.id=Date.now()+'_'+Math.random().toString(36).slice(2,6);l.push(e);l.sort((a,b)=>b.score-a.score);all[lv]=l.slice(0,10);this.set('harbur_scores',all);return{list:all[lv],id:e.id}}
+  addScore(lv,e){if(this.frozen)return{list:[],id:'curator'};const all=this.scores();const l=all[lv]||[];e.id=Date.now()+'_'+Math.random().toString(36).slice(2,6);l.push(e);l.sort((a,b)=>b.score-a.score);all[lv]=l.slice(0,10);this.set('harbur_scores',all);return{list:all[lv],id:e.id}}
 };
 function newProfile(hero){const unlocked={};LEVELS.forEach(l=>unlocked[l.id]=!l.code);return{v:1,hero,created:Date.now(),updated:Date.now(),unlocked,deeds:{},golden:false,seenTut:false,levels:{}}}
 /* RLE for tile maps */
