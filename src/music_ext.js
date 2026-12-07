@@ -94,4 +94,7 @@
   f.place = () => { const t = N(); X.DRUM.timp(t, 0.5, B()); [60, 67, 72, 76, 79].forEach((m, i) => X.INST.brass(t + i * 0.08, m, 0.6, 0.6, { vol: 0.16 }, B())); f.sparkle(1); };
   f.save = () => { const t = N(); [84, 91].forEach((m, i) => X.INST.bell(t + i * 0.1, m, 0.3, 0.6, { vol: 0.1, decay: 1, ratio: 2, index: 0.6 }, B())); };
   f.unroll = () => { const t = N(); nz(t, B(), 'bandpass', 2500, 0.6, 0.9, 0.25, 0.3, 0, 0.3); };
+  /* proximity: a one-shot soft chime on entering range, then a low heartbeat that grows with closeness */
+  f.nearEnter = () => { const t = N(); [69, 76].forEach((m, i) => X.INST.bell(t + i * 0.11, m, 0.45, 0.55, { vol: 0.09, decay: 1.1, ratio: 2.4, index: 0.7 }, B())); tone(t, B(), 420, 380, 0.35, 0.06, 'sine', 0.2); };
+  f.nearPulse = (inten = 0.6) => { const t = N(), v = 0.07 + 0.12 * inten; tone(t, B(), 72, 48, 0.18, v, 'sine', 0.05); tone(t + 0.07, B(), 58, 40, 0.22, v * 0.7, 'sine', 0.05); nz(t, B(), 'lowpass', 180, 1, 0.12, v * 0.8, 0.06); };
 })();

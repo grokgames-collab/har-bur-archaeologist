@@ -121,7 +121,16 @@ input{font-family:inherit}
 .tst.bad{border-color:#ff7a6a;color:#ffd6cf;background:rgba(60,10,6,.9)}
 .tst.good{border-color:#9cffb0;color:#e6ffe9}
 @keyframes tin{from{transform:translateY(-12px);opacity:0}to{transform:none;opacity:1}}
-#hint{position:absolute;left:50%;bottom:118px;transform:translateX(-50%);font-size:15px;opacity:.85;text-shadow:0 1px 4px #000;white-space:nowrap}
+#hint{position:absolute;left:50%;bottom:118px;transform:translateX(-50%);font-size:15px;opacity:.85;text-shadow:0 1px 4px #000;white-space:nowrap;transition:bottom .3s}
+#hint.up{bottom:178px}
+#nearWarn{position:absolute;left:50%;bottom:112px;transform:translateX(-50%) translateY(8px);display:flex;align-items:center;gap:12px;padding:9px 16px 9px 12px;border-radius:16px;background:linear-gradient(180deg,rgba(90,44,8,.94),rgba(36,18,6,.94));border:1px solid rgba(255,190,90,.7);box-shadow:0 0 calc(18px + 16px * var(--nw,1)) rgba(255,160,40,calc(.25*var(--nw,1)));opacity:0;pointer-events:none;transition:opacity .35s,transform .35s;z-index:6;max-width:min(520px,92vw)}
+#nearWarn.on{opacity:1;transform:translateX(-50%) translateY(0)}
+#nearWarn .nw-icon{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Bungee';font-size:16px;color:#3a1f08;background:radial-gradient(circle at 35% 30%,#ffe7a8,#ffb03a 55%,#c56a10);box-shadow:0 0 10px rgba(255,180,50,.8);animation:nwPulse var(--nwspd,1s) ease-in-out infinite}
+#nearWarn .nw-txt{display:flex;flex-direction:column;line-height:1.2;color:#ffe9c4;text-shadow:0 1px 3px #000}
+#nearWarn .nw-txt b{font-family:'Bungee';font-weight:400;font-size:13px;color:#ffd27a;letter-spacing:.4px}
+#nearWarn .nw-txt span{font-size:13px;opacity:.92}
+@keyframes nwPulse{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.12);filter:brightness(1.25)}}
+
 /* MODALS */
 #modal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);z-index:50;backdrop-filter:blur(3px)}
 #modal.on{display:flex;animation:fadeIn .3s}

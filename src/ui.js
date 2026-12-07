@@ -17,13 +17,20 @@ const UI={
       <div class="btns"><button class="btn small" id="bMus">🏛️ Museum <span class="kb">M</span></button><button class="btn small" id="bSave">💾 Save</button><button class="btn small" id="bMenu">☰ <span class="kb">Esc</span></button></div></div>
     <div id="tools" class="panel">${TOOLS.map((t,i)=>`<button class="tool" data-tool="${t}"><span class="k">${i+1}</span><img src="${imgURL('tool_'+t)}" alt=""><span class="tn">${TOOLNAME[t]}</span></button>`).join('')}
       <button class="tool" id="bLamp" title="Hang a lamp"><span class="k">L</span><img src="${imgURL('tool_lamp')}" alt=""><span class="tn">Lamp</span></button></div>
-    <div id="hint"></div><div id="toast"></div>`;
+    <div id="hint"></div>
+    <div id="nearWarn" aria-live="polite"><div class="nw-icon">!</div><div class="nw-txt"><b>Artifact nearby</b><span>Switch to the Trowel (3) or Brush (4)</span></div></div>
+    <div id="toast"></div>`;
     $$('.tool[data-tool]').forEach(b=>b.onclick=()=>Game.setTool(b.dataset.tool));
     $('#bLamp').onclick=()=>Dig.placeLamp();
     $('#bMus').onclick=()=>Game.openMuseum(Dig.li);$('#bSave').onclick=()=>{Game.save(true)};$('#bMenu').onclick=()=>Game.pauseMenu();
     this.updTools();
   },
   updTools(){$$('.tool[data-tool]').forEach(b=>b.classList.toggle('sel',b.dataset.tool===Dig.tool))},
+  syncNear(){const el=$('#nearWarn'),h=$('#hint');if(!el)return;const on=!!(Dig.near&&Dig.near.on),d=on?Dig.near.d:99;
+    el.classList.toggle('on',on);el.dataset.d=on?String(d):'';
+    if(on){const inten=clamp(1-(d-1)/3,.4,1);el.style.setProperty('--nw',inten.toFixed(2));el.style.setProperty('--nwspd',(0.7+0.55*clamp((d-1)/2,0,1)).toFixed(2)+'s')}
+    if(h)h.classList.toggle('up',on)},
+
   hud(){
     const st=Dig.st;if(!st)return;
     $('#hScore').textContent=fmtN(st.score);$('#hTime').textContent=fmtTime(st.time);

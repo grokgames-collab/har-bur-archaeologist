@@ -38,3 +38,11 @@ Plan:
 - Toolbar: brush stays 4, lamp is L, with a small key badge so L cannot be read as 4. Test asserts ['1','2','3','4','L'].
 - New tests: for all 5 sites, pad is flat, each prop's base matches ground height under its footprint, spawn is on the pad, camp surface cannot be dug. 64/64 pass at 1920x1080.
 - Camp screenshots: shots/g4_camp_{meso,egypt,india,china,greece}.png (1920x1080).
+
+## Grounding, jump shadow, proximity warning, sign text (2026-12-07)
+- Camp props: measure the lowest opaque pixel row of each image, seat that row at groundY+4px (planted into dirt/grass). Tight soft AO ellipses at the contact, not hover drop-shadows.
+- Player shadow uses groundY(px, feetY) so it stays on the floor in tunnels and on the surface; it shrinks and fades with jump height and never rides the sprite.
+- Proximity: Chebyshev range 3. On entering range, a soft chime; while in range a heartbeat speeds up as you get closer. Amber HUD banner: "Artifact nearby / Switch to the Trowel (3) or Brush (4)". No direction or exact location. Tutorial + README updated.
+- Museum sign: "MUSEUM" / "press M" centered on the board (source y 36–152).
+- Tests: opaque base within 2px of ground+plant at all 5 sites; shadow stays at ground Y during a jump; warning on at 2–3 tiles, off outside, no direction. 73/73 pass.
+- Shots: shots/g5_camp_greece.png, g5_camp_meso.png, g5_jump.png, g5_near.png (1920x1080).

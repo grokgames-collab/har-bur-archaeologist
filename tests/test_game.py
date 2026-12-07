@@ -203,7 +203,7 @@ async def main():
               const D=HB.Dig,C=HB.CAMP,B=HB.BASE;
               const uneven=[...Array(C).keys()].filter(x=>D.surf[x]!==B);
               const feet=D.campFootings();
-              const floating=feet.filter(p=>p.maxG-p.minG>0||Math.abs(p.baseY-p.maxG)>0);
+              const floating=feet.filter(p=>p.maxG-p.minG>0||p.opaqueY<p.groundY-2||Math.abs(p.opaqueY-(p.groundY+p.plant))>2);
               const spawnX=20*32,spawnOK=Math.abs((G.prof.levels[HB.LEVELS[li].id].px||D.p.x)-spawnX)<1?null:D.p.x;
               // fresh spawn sits on the pad
               const spawnY=Math.abs(D.p.y-D.groundY(D.p.x));
@@ -212,9 +212,31 @@ async def main():
               return{name:HB.LEVELS[li].id,uneven,floating,feet,spawnY,before,after:D.tileAt(tx,ty),pad:D.campPad(tx,ty)}}""", li)
             camp_reports.append(r)
             check(f'{name} camp pad is flat (slopes start after the equipment)', not r['uneven'], r['uneven'][:8] if r['uneven'] else '')
-            check(f'{name} every camp prop sits on the ground under its full footprint', not r['floating'], r['floating'] or [ {k:p[k] for k in ('n','baseY','minG','maxG')} for p in r['feet'] ])
+            check(f'{name} every camp prop sits on the ground under its full footprint', not r['floating'], r['floating'] or [ {k:p[k] for k in ('n','groundY','opaqueY','plant','minG','maxG')} for p in r['feet'] ])
+            check(f'{name} each prop\'s visible (opaque) base is within 2px of the ground', all(abs(p['opaqueY']-(p['groundY']+p['plant']))<=2 and p['opaqueY']>=p['groundY']-2 for p in r['feet']), r['feet'])
             check(f'{name} player spawns on the camp ground', r['spawnY']<=1, r['spawnY'])
             check(f'{name} camp surface under props cannot be dug', r['before']>=2 and r['after']==r['before'] and r['pad'], (r['before'],r['after'],r['pad']))
+        # player shadow stays on the ground during a jump
+        r=await page.evaluate("""()=>{const D=HB.Dig,x=50;HB.tp(x,D.surf[x]);for(let i=0;i<5;i++)D.updatePlayer(1/60);
+          const g0=D.shadow();D.p.vy=-470;D.p.ground=false;const samples=[];
+          for(let i=0;i<24;i++){D.updatePlayer(1/60);const s=D.shadow();samples.push({py:D.p.y,sy:s.y,rise:s.rise,g:D.p.ground,a:s.a})}
+          const apex=samples.reduce((a,s)=>s.rise>a.rise?s:a);
+          const stuck=samples.filter(s=>s.rise>10&&Math.abs(s.sy-s.py)<1.5);
+          return{g0y:g0.y,apex,stuck:stuck.length,air:samples.filter(s=>s.rise>20).length}}""")
+        check('player shadow stays at ground Y during a jump (does not ride the sprite)', r['apex']['rise']>30 and abs(r['apex']['sy']-r['g0y'])<=2 and r['stuck']==0 and r['air']>0, r)
+
+        # proximity warning: in range vs out of range, no direction leaked
+        r=await page.evaluate("""()=>{const D=HB.Dig,a=D.st.arts.find(q=>q.s==='b');
+          const snap=(dx,dy)=>{HB.tp(a.x+dx,a.y+dy);D.mouse.in=false;D.updateNear(0);const el=document.querySelector('#nearWarn');
+            return{on:D.near.on,d:D.near.d,cls:el?el.className:'',txt:el?el.innerText:'',html:el?el.innerHTML:'',keys:Object.keys(D.near)}};
+          const far=snap(14,10), close2=snap(2,0), close3=snap(3,0), out4=snap(5,0), far2=snap(14,10);
+          const blob=(close2.txt+' '+close2.html).toLowerCase();
+          const leak=['north','south','east','west','left','right','above','below','arrow','tiles away',' meters','px away'].some(w=>blob.includes(w))||/[↗↖↙↘→←↑↓]/.test(close2.txt+close2.html);
+          const hasMsg=/artifact nearby/i.test(close2.txt)&&/trowel|brush/i.test(close2.txt);
+          return{far,close2,close3,out4,far2,leak,hasMsg,nearKeys:close2.keys}}""")
+        check('proximity warning triggers within 2-3 tiles', r['close2']['on'] and r['close3']['on'] and r['hasMsg'] and 'on' in r['close2']['cls'], r)
+        check('proximity warning stays off outside that range', (not r['far']['on']) and (not r['out4']['on']) and (not r['far2']['on']), r)
+        check('proximity warning reveals no direction or exact location', not r['leak'] and 'dx' not in r['nearKeys'] and 'dy' not in r['nearKeys'] and 'ax' not in r['nearKeys'], r['nearKeys'])
         check('no JS errors', not errs, errs[:5])
         check('no network requests (fully self-contained)', not net, net[:5])
         await b.close()

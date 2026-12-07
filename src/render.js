@@ -186,18 +186,28 @@ const Render={
     c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.35+.1*Math.sin(t*11+x);c.drawImage(Dig.tex.glowWarm,x-26,y-12,52,52);c.restore();
   },
   camp(c,t,L){
-    const P=(n,x,w,yo=0)=>{const im=PIC['prop_'+n];if(!im||!im.width)return 0;const h=w*im.height/im.width,gy=Dig.footY(x,w);
-      c.fillStyle='rgba(0,0,0,.22)';c.beginPath();c.ellipse(x,gy,w*.5,6,0,0,7);c.fill();c.drawImage(im,x-w/2,gy-h+yo,w,h);return{h,gy}};
-    for(const p of CAMP_PROPS){if(p.n==='sign')continue;P(p.n,p.x,p.w,p.yo)}
-    const sg=CAMP_PROPS.find(p=>p.n==='sign'), sh=sg?P(sg.n,sg.x,sg.w,sg.yo):null;
-    if(sh){c.fillStyle='#3a1f0a';c.textAlign='center';c.font='15px Bungee';c.fillText('MUSEUM',sg.x,sh.gy-sh.h*.72);c.font='600 11px Fredoka';c.fillText('press M',sg.x,sh.gy-sh.h*.55)}
-    // warm glow from the museum entrance & lamp post
-    const gyM=Dig.footY(11*TS,320),gyL=Dig.footY(5.3*TS,40);
+    const P=(pr)=>{const im=PIC['prop_'+pr.n];if(!im||!im.width)return null;const m=Dig.propMeta(pr.n),sc=pr.w/m.w,h=pr.w*im.height/im.width,gy=Dig.footY(pr.x,pr.w),contact=gy+PROP_PLANT,top=contact-(m.ob+1)*sc;
+      // tight soft AO right at the visible feet — not a hovering drop-shadow
+      c.fillStyle='rgba(20,10,4,.26)';c.beginPath();c.ellipse(pr.x,contact-0.5,Math.min(pr.w*.34,pr.w>140?pr.w*.36:26),3.1,0,0,7);c.fill();
+      c.fillStyle='rgba(10,6,2,.2)';c.beginPath();c.ellipse(pr.x,contact-0.2,Math.min(pr.w*.16,14),1.6,0,0,7);c.fill();
+      c.drawImage(im,pr.x-pr.w/2,top,pr.w,h);return{h,gy,top,contact,sc}};
+    for(const pr of CAMP_PROPS){if(pr.n==='sign')continue;P(pr)}
+    const sg=CAMP_PROPS.find(pr=>pr.n==='sign'), sh=sg?P(sg):null;
+    if(sh){
+      // Sign board (source 255x259) occupies y=36..152 — center the two lines in that rectangle
+      const bt=sh.top+sh.h*(36/259), bb=sh.top+sh.h*(152/259), mid=(bt+bb)/2;
+      c.fillStyle='#3a1f0a';c.textAlign='center';c.textBaseline='middle';
+      c.font='15px Bungee';c.fillText('MUSEUM',sg.x,mid-9);
+      c.font='600 12px Fredoka';c.fillText('press M',sg.x,mid+10);
+      c.textBaseline='alphabetic';
+    }
+    const gyM=Dig.footY(11*TS,320)+PROP_PLANT,gyL=Dig.footY(5.3*TS,40)+PROP_PLANT;
     c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.25+.05*Math.sin(t*3);c.drawImage(Dig.tex.glowWarm,11*TS-80,gyM-140,160,160);c.globalAlpha=.3;c.drawImage(Dig.tex.glowWarm,5.3*TS+2-30,gyL-110,60,60);c.restore();
   },
   hero(c,h,p,t,tg){
     const D=Dig,im=PIC['hero_'+h.id],M=window.SPRMETA&&SPRMETA[h.id],CS=200;
-    c.fillStyle='rgba(0,0,0,.3)';c.beginPath();c.ellipse(p.x,p.y,13,3.5,0,0,7);c.fill();
+    const sd=D.shadow();
+    if(sd.a>0.02){c.fillStyle=`rgba(0,0,0,${sd.a})`;c.beginPath();c.ellipse(sd.x,sd.y,sd.rx,sd.ry,0,0,7);c.fill()}
     if(!im||!im.width||!M)return;
     let f=0,bobY=0,sx=1,sy=1,ox=0;
     const digging=D.mouse.down&&tg&&tg.ok&&D.on&&!D.paused;

@@ -5,12 +5,13 @@ const T_AIR=0,T_DUG=1,T_SOIL=2,T_ROCK=3,T_BRICK=4,T_BED=5;
 const TOOLS=['pick','shovel','trowel','brush'];
 const TOOLNAME={pick:'Pickaxe',shovel:'Shovel',trowel:'Trowel',brush:'Brush'};
 const REACH=2.7;
-/* camp props: x is the centre in world pixels, w is draw width, yo plants the feet a few px into the dirt */
+/* camp props: x is the centre in world pixels, w is draw width. PROP_PLANT sinks the visible (opaque) feet into the dirt/grass. */
+const PROP_PLANT=4, NEAR_R=3;
 const CAMP_PROPS=[
-  {n:'barrels',x:3.2*TS,w:64,yo:2},{n:'lamppost',x:5.3*TS,w:40,yo:2},
-  {n:'museum',x:11*TS,w:320,yo:4},{n:'sign',x:17.6*TS,w:100,yo:2},
-  {n:'crates',x:21*TS,w:96,yo:2},{n:'sieve',x:24.6*TS,w:90,yo:3},
-  {n:'supply',x:29*TS,w:150,yo:3},{n:'barrow',x:33.2*TS,w:78,yo:3},{n:'tripod',x:35.6*TS,w:46,yo:2}
+  {n:'barrels',x:3.2*TS,w:64},{n:'lamppost',x:5.3*TS,w:40},
+  {n:'museum',x:11*TS,w:320},{n:'sign',x:17.6*TS,w:100},
+  {n:'crates',x:21*TS,w:96},{n:'sieve',x:24.6*TS,w:90},
+  {n:'supply',x:29*TS,w:150},{n:'barrow',x:33.2*TS,w:78},{n:'tripod',x:35.6*TS,w:46}
 ];
 const Dig={
   on:false,paused:false,L:null,li:0,st:null,hero:null,
@@ -32,7 +33,7 @@ const Dig={
     p.vx=p.vy=0;p.climb=false;
     // safety: if stuck inside solid, move to surface
     if(this.boxHit(p.x,p.y))this.toSurface();
-    this.cam.x=p.x;this.cam.y=p.y-TS;this.parts=[];this.wx=[];p.cheer=0;p.land=0;this.mmDirty=true;
+    this.cam.x=p.x;this.cam.y=p.y-TS;this.parts=[];this.wx=[];p.cheer=0;p.land=0;this.mmDirty=true;this.near={on:false,d:99,pulse:0};
     this.tool='shovel';
   },
   newLevelState(li){
@@ -97,12 +98,31 @@ const Dig={
   solidT:v=>v>=2,
   tileAt(x,y){if(x<0||x>=WW)return T_BED;if(y<0)return T_AIR;if(y>=WH)return T_BED;return this.tiles[y*WW+x]},
   solidAt(x,y){return this.tileAt(x,y)>=2},
-  /* pixel Y of the first solid ground at world x (accounts for digging; used to seat props and the player) */
-  groundY(px){const x=clamp(Math.floor(px/TS),0,WW-1);let y=0;while(y<WH&&this.tileAt(x,y)<2)y++;return y*TS},
-  /* highest (largest Y, i.e. lowest visually) ground under a horizontal footprint, so a prop never hangs over a dip */
+  /* pixel Y of the first solid under (px, fromY). fromY omitted = from the sky (surface / camp props). */
+  groundY(px,fromY){const x=clamp(Math.floor(px/TS),0,WW-1);let y=fromY==null?0:Math.max(0,Math.floor(fromY/TS));while(y<WH&&this.tileAt(x,y)<2)y++;return y*TS},
+  /* highest (largest Y) ground under a horizontal footprint, so a prop never hangs over a dip */
   footY(cx,w){let y=this.groundY(cx-w/2);for(let i=1;i<=8;i++)y=Math.max(y,this.groundY(cx-w/2+w*i/8));return y},
   campPad(tx,ty){return tx>=0&&tx<CAMP&&ty>=0&&ty<this.surf[tx]+3},
-  campFootings(){return CAMP_PROPS.map(p=>{const baseY=this.footY(p.x,p.w),pts=[];for(let i=0;i<=8;i++)pts.push(this.groundY(p.x-p.w/2+p.w*i/8));return{n:p.n,x:p.x,w:p.w,yo:p.yo,baseY,minG:Math.min(...pts),maxG:Math.max(...pts)}})},
+  propMeta(n){if(!this._pm)this._pm={};if(this._pm[n])return this._pm[n];const im=PIC['prop_'+n];if(!im||!im.width)return this._pm[n]={ob:0,h:1,w:1};
+    try{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.drawImage(im,0,0);const d=g.getImageData(0,0,im.width,im.height).data,W=im.width,H=im.height;let ob=H-1;
+      for(let y=H-1;y>=0;y--){let hit=false;for(let x=0;x<W;x++)if(d[(y*W+x)*4+3]>24){hit=true;break}if(hit){ob=y;break}}
+      return this._pm[n]={ob,h:H,w:W}}catch(e){return this._pm[n]={ob:im.height-1,h:im.height,w:im.width}}},
+  /* world Y of a prop's visible (opaque) base once planted into the dirt */
+  propOpaqueY(p){return this.footY(p.x,p.w)+PROP_PLANT},
+  propDrawTop(p){const m=this.propMeta(p.n),sc=p.w/m.w;return this.propOpaqueY(p)-(m.ob+1)*sc},
+  campFootings(){return CAMP_PROPS.map(p=>{const gy=this.footY(p.x,p.w),pts=[];for(let i=0;i<=8;i++)pts.push(this.groundY(p.x-p.w/2+p.w*i/8));const opaqueY=this.propOpaqueY(p);return{n:p.n,x:p.x,w:p.w,plant:PROP_PLANT,groundY:gy,opaqueY,baseY:opaqueY,minG:Math.min(...pts),maxG:Math.max(...pts)}})},
+  /* ground shadow under the player: always at the floor beneath the feet, never on the sprite */
+  shadow(){const p=this.p,gy=this.groundY(p.x,p.y),rise=Math.max(0,gy-p.y),k=clamp(1-rise/(5.5*TS),0,1);const a=.30*k,rx=13*(.42+.58*k),ry=3.4*(.4+.6*k);return{x:p.x,y:gy,rise,k,a,rx,ry}},
+  near:{on:false,d:99,pulse:0,entered:false},
+  nearDist(){if(!this.st||!this.st.arts)return 99;const p=this.p,spots=[[Math.floor(p.x/TS),Math.floor((p.y-this.PH/2)/TS)]];
+    if(this.mouse.in){const tx=Math.floor(this.mouse.wx/TS),ty=Math.floor(this.mouse.wy/TS);spots.push([tx,ty])}
+    let best=99;for(const a of this.st.arts){if(a.s!=='b'&&a.s!=='e')continue;for(const[x,y]of spots){const d=Math.max(Math.abs(a.x-x),Math.abs(a.y-y));if(d<best)best=d}}return best},
+  updateNear(dt){const d=this.nearDist(),on=d<=NEAR_R,was=this.near.on;
+    this.near.d=d;this.near.on=on;
+    if(on&&!was){this.near.pulse=0;SFX.sfx('nearEnter')}
+    if(on){const iv=.48+.32*clamp((d-1)/2,0,1);this.near.pulse=(this.near.pulse||0)+dt;if(this.near.pulse>=iv){this.near.pulse-=iv;const inten=clamp(1-(d-1)/3,.35,1);SFX.sfx('nearPulse',inten)}}
+    else this.near.pulse=0;
+    if(UI.syncNear)UI.syncNear()},
 
   open4(x,y){return!this.solidAt(x-1,y)||!this.solidAt(x+1,y)||!this.solidAt(x,y-1)||!this.solidAt(x,y+1)},
   closed8(x,y){for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const v=this.tileAt(x+dx,y+dy);if(v<2)return false}return true},
@@ -313,7 +333,7 @@ const Dig={
   update(dt){
     const st=this.st;
     st.time+=dt;if(this.p.cheer>0)this.p.cheer-=dt;if(this.p.land>0)this.p.land-=dt;
-    this.updatePlayer(dt);this.updateDig(dt);
+    this.updatePlayer(dt);this.updateDig(dt);this.updateNear(dt);
     const p=this.p,c=this.cam;
     // mouse world coords
     c.x=lerp(c.x,p.x+p.face*30,Math.min(1,dt*5));c.y=lerp(c.y,p.y-TS*1.2,Math.min(1,dt*6));

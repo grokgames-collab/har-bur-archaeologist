@@ -130,7 +130,16 @@ input{font-family:inherit}
 .tst.bad{border-color:#ff7a6a;color:#ffd6cf;background:rgba(60,10,6,.9)}
 .tst.good{border-color:#9cffb0;color:#e6ffe9}
 @keyframes tin{from{transform:translateY(-12px);opacity:0}to{transform:none;opacity:1}}
-#hint{position:absolute;left:50%;bottom:118px;transform:translateX(-50%);font-size:15px;opacity:.85;text-shadow:0 1px 4px #000;white-space:nowrap}
+#hint{position:absolute;left:50%;bottom:118px;transform:translateX(-50%);font-size:15px;opacity:.85;text-shadow:0 1px 4px #000;white-space:nowrap;transition:bottom .3s}
+#hint.up{bottom:178px}
+#nearWarn{position:absolute;left:50%;bottom:112px;transform:translateX(-50%) translateY(8px);display:flex;align-items:center;gap:12px;padding:9px 16px 9px 12px;border-radius:16px;background:linear-gradient(180deg,rgba(90,44,8,.94),rgba(36,18,6,.94));border:1px solid rgba(255,190,90,.7);box-shadow:0 0 calc(18px + 16px * var(--nw,1)) rgba(255,160,40,calc(.25*var(--nw,1)));opacity:0;pointer-events:none;transition:opacity .35s,transform .35s;z-index:6;max-width:min(520px,92vw)}
+#nearWarn.on{opacity:1;transform:translateX(-50%) translateY(0)}
+#nearWarn .nw-icon{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Bungee';font-size:16px;color:#3a1f08;background:radial-gradient(circle at 35% 30%,#ffe7a8,#ffb03a 55%,#c56a10);box-shadow:0 0 10px rgba(255,180,50,.8);animation:nwPulse var(--nwspd,1s) ease-in-out infinite}
+#nearWarn .nw-txt{display:flex;flex-direction:column;line-height:1.2;color:#ffe9c4;text-shadow:0 1px 3px #000}
+#nearWarn .nw-txt b{font-family:'Bungee';font-weight:400;font-size:13px;color:#ffd27a;letter-spacing:.4px}
+#nearWarn .nw-txt span{font-size:13px;opacity:.92}
+@keyframes nwPulse{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.12);filter:brightness(1.25)}}
+
 /* MODALS */
 #modal{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);z-index:50;backdrop-filter:blur(3px)}
 #modal.on{display:flex;animation:fadeIn .3s}
@@ -813,6 +822,9 @@ const SFX = (() => {
   f.place = () => { const t = N(); X.DRUM.timp(t, 0.5, B()); [60, 67, 72, 76, 79].forEach((m, i) => X.INST.brass(t + i * 0.08, m, 0.6, 0.6, { vol: 0.16 }, B())); f.sparkle(1); };
   f.save = () => { const t = N(); [84, 91].forEach((m, i) => X.INST.bell(t + i * 0.1, m, 0.3, 0.6, { vol: 0.1, decay: 1, ratio: 2, index: 0.6 }, B())); };
   f.unroll = () => { const t = N(); nz(t, B(), 'bandpass', 2500, 0.6, 0.9, 0.25, 0.3, 0, 0.3); };
+  /* proximity: a one-shot soft chime on entering range, then a low heartbeat that grows with closeness */
+  f.nearEnter = () => { const t = N(); [69, 76].forEach((m, i) => X.INST.bell(t + i * 0.11, m, 0.45, 0.55, { vol: 0.09, decay: 1.1, ratio: 2.4, index: 0.7 }, B())); tone(t, B(), 420, 380, 0.35, 0.06, 'sine', 0.2); };
+  f.nearPulse = (inten = 0.6) => { const t = N(), v = 0.07 + 0.12 * inten; tone(t, B(), 72, 48, 0.18, v, 'sine', 0.05); tone(t + 0.07, B(), 58, 40, 0.22, v * 0.7, 'sine', 0.05); nz(t, B(), 'lowpass', 180, 1, 0.12, v * 0.8, 0.06); };
 })();
 
 // [name, date, found at, material, where it is today, info, question, correct, wrong1, wrong2, wrong3]
@@ -1065,12 +1077,13 @@ const T_AIR=0,T_DUG=1,T_SOIL=2,T_ROCK=3,T_BRICK=4,T_BED=5;
 const TOOLS=['pick','shovel','trowel','brush'];
 const TOOLNAME={pick:'Pickaxe',shovel:'Shovel',trowel:'Trowel',brush:'Brush'};
 const REACH=2.7;
-/* camp props: x is the centre in world pixels, w is draw width, yo plants the feet a few px into the dirt */
+/* camp props: x is the centre in world pixels, w is draw width. PROP_PLANT sinks the visible (opaque) feet into the dirt/grass. */
+const PROP_PLANT=4, NEAR_R=3;
 const CAMP_PROPS=[
-  {n:'barrels',x:3.2*TS,w:64,yo:2},{n:'lamppost',x:5.3*TS,w:40,yo:2},
-  {n:'museum',x:11*TS,w:320,yo:4},{n:'sign',x:17.6*TS,w:100,yo:2},
-  {n:'crates',x:21*TS,w:96,yo:2},{n:'sieve',x:24.6*TS,w:90,yo:3},
-  {n:'supply',x:29*TS,w:150,yo:3},{n:'barrow',x:33.2*TS,w:78,yo:3},{n:'tripod',x:35.6*TS,w:46,yo:2}
+  {n:'barrels',x:3.2*TS,w:64},{n:'lamppost',x:5.3*TS,w:40},
+  {n:'museum',x:11*TS,w:320},{n:'sign',x:17.6*TS,w:100},
+  {n:'crates',x:21*TS,w:96},{n:'sieve',x:24.6*TS,w:90},
+  {n:'supply',x:29*TS,w:150},{n:'barrow',x:33.2*TS,w:78},{n:'tripod',x:35.6*TS,w:46}
 ];
 const Dig={
   on:false,paused:false,L:null,li:0,st:null,hero:null,
@@ -1092,7 +1105,7 @@ const Dig={
     p.vx=p.vy=0;p.climb=false;
     // safety: if stuck inside solid, move to surface
     if(this.boxHit(p.x,p.y))this.toSurface();
-    this.cam.x=p.x;this.cam.y=p.y-TS;this.parts=[];this.wx=[];p.cheer=0;p.land=0;this.mmDirty=true;
+    this.cam.x=p.x;this.cam.y=p.y-TS;this.parts=[];this.wx=[];p.cheer=0;p.land=0;this.mmDirty=true;this.near={on:false,d:99,pulse:0};
     this.tool='shovel';
   },
   newLevelState(li){
@@ -1157,12 +1170,31 @@ const Dig={
   solidT:v=>v>=2,
   tileAt(x,y){if(x<0||x>=WW)return T_BED;if(y<0)return T_AIR;if(y>=WH)return T_BED;return this.tiles[y*WW+x]},
   solidAt(x,y){return this.tileAt(x,y)>=2},
-  /* pixel Y of the first solid ground at world x (accounts for digging; used to seat props and the player) */
-  groundY(px){const x=clamp(Math.floor(px/TS),0,WW-1);let y=0;while(y<WH&&this.tileAt(x,y)<2)y++;return y*TS},
-  /* highest (largest Y, i.e. lowest visually) ground under a horizontal footprint, so a prop never hangs over a dip */
+  /* pixel Y of the first solid under (px, fromY). fromY omitted = from the sky (surface / camp props). */
+  groundY(px,fromY){const x=clamp(Math.floor(px/TS),0,WW-1);let y=fromY==null?0:Math.max(0,Math.floor(fromY/TS));while(y<WH&&this.tileAt(x,y)<2)y++;return y*TS},
+  /* highest (largest Y) ground under a horizontal footprint, so a prop never hangs over a dip */
   footY(cx,w){let y=this.groundY(cx-w/2);for(let i=1;i<=8;i++)y=Math.max(y,this.groundY(cx-w/2+w*i/8));return y},
   campPad(tx,ty){return tx>=0&&tx<CAMP&&ty>=0&&ty<this.surf[tx]+3},
-  campFootings(){return CAMP_PROPS.map(p=>{const baseY=this.footY(p.x,p.w),pts=[];for(let i=0;i<=8;i++)pts.push(this.groundY(p.x-p.w/2+p.w*i/8));return{n:p.n,x:p.x,w:p.w,yo:p.yo,baseY,minG:Math.min(...pts),maxG:Math.max(...pts)}})},
+  propMeta(n){if(!this._pm)this._pm={};if(this._pm[n])return this._pm[n];const im=PIC['prop_'+n];if(!im||!im.width)return this._pm[n]={ob:0,h:1,w:1};
+    try{const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.drawImage(im,0,0);const d=g.getImageData(0,0,im.width,im.height).data,W=im.width,H=im.height;let ob=H-1;
+      for(let y=H-1;y>=0;y--){let hit=false;for(let x=0;x<W;x++)if(d[(y*W+x)*4+3]>24){hit=true;break}if(hit){ob=y;break}}
+      return this._pm[n]={ob,h:H,w:W}}catch(e){return this._pm[n]={ob:im.height-1,h:im.height,w:im.width}}},
+  /* world Y of a prop's visible (opaque) base once planted into the dirt */
+  propOpaqueY(p){return this.footY(p.x,p.w)+PROP_PLANT},
+  propDrawTop(p){const m=this.propMeta(p.n),sc=p.w/m.w;return this.propOpaqueY(p)-(m.ob+1)*sc},
+  campFootings(){return CAMP_PROPS.map(p=>{const gy=this.footY(p.x,p.w),pts=[];for(let i=0;i<=8;i++)pts.push(this.groundY(p.x-p.w/2+p.w*i/8));const opaqueY=this.propOpaqueY(p);return{n:p.n,x:p.x,w:p.w,plant:PROP_PLANT,groundY:gy,opaqueY,baseY:opaqueY,minG:Math.min(...pts),maxG:Math.max(...pts)}})},
+  /* ground shadow under the player: always at the floor beneath the feet, never on the sprite */
+  shadow(){const p=this.p,gy=this.groundY(p.x,p.y),rise=Math.max(0,gy-p.y),k=clamp(1-rise/(5.5*TS),0,1);const a=.30*k,rx=13*(.42+.58*k),ry=3.4*(.4+.6*k);return{x:p.x,y:gy,rise,k,a,rx,ry}},
+  near:{on:false,d:99,pulse:0,entered:false},
+  nearDist(){if(!this.st||!this.st.arts)return 99;const p=this.p,spots=[[Math.floor(p.x/TS),Math.floor((p.y-this.PH/2)/TS)]];
+    if(this.mouse.in){const tx=Math.floor(this.mouse.wx/TS),ty=Math.floor(this.mouse.wy/TS);spots.push([tx,ty])}
+    let best=99;for(const a of this.st.arts){if(a.s!=='b'&&a.s!=='e')continue;for(const[x,y]of spots){const d=Math.max(Math.abs(a.x-x),Math.abs(a.y-y));if(d<best)best=d}}return best},
+  updateNear(dt){const d=this.nearDist(),on=d<=NEAR_R,was=this.near.on;
+    this.near.d=d;this.near.on=on;
+    if(on&&!was){this.near.pulse=0;SFX.sfx('nearEnter')}
+    if(on){const iv=.48+.32*clamp((d-1)/2,0,1);this.near.pulse=(this.near.pulse||0)+dt;if(this.near.pulse>=iv){this.near.pulse-=iv;const inten=clamp(1-(d-1)/3,.35,1);SFX.sfx('nearPulse',inten)}}
+    else this.near.pulse=0;
+    if(UI.syncNear)UI.syncNear()},
 
   open4(x,y){return!this.solidAt(x-1,y)||!this.solidAt(x+1,y)||!this.solidAt(x,y-1)||!this.solidAt(x,y+1)},
   closed8(x,y){for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const v=this.tileAt(x+dx,y+dy);if(v<2)return false}return true},
@@ -1373,7 +1405,7 @@ const Dig={
   update(dt){
     const st=this.st;
     st.time+=dt;if(this.p.cheer>0)this.p.cheer-=dt;if(this.p.land>0)this.p.land-=dt;
-    this.updatePlayer(dt);this.updateDig(dt);
+    this.updatePlayer(dt);this.updateDig(dt);this.updateNear(dt);
     const p=this.p,c=this.cam;
     // mouse world coords
     c.x=lerp(c.x,p.x+p.face*30,Math.min(1,dt*5));c.y=lerp(c.y,p.y-TS*1.2,Math.min(1,dt*6));
@@ -1671,18 +1703,28 @@ const Render={
     c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.35+.1*Math.sin(t*11+x);c.drawImage(Dig.tex.glowWarm,x-26,y-12,52,52);c.restore();
   },
   camp(c,t,L){
-    const P=(n,x,w,yo=0)=>{const im=PIC['prop_'+n];if(!im||!im.width)return 0;const h=w*im.height/im.width,gy=Dig.footY(x,w);
-      c.fillStyle='rgba(0,0,0,.22)';c.beginPath();c.ellipse(x,gy,w*.5,6,0,0,7);c.fill();c.drawImage(im,x-w/2,gy-h+yo,w,h);return{h,gy}};
-    for(const p of CAMP_PROPS){if(p.n==='sign')continue;P(p.n,p.x,p.w,p.yo)}
-    const sg=CAMP_PROPS.find(p=>p.n==='sign'), sh=sg?P(sg.n,sg.x,sg.w,sg.yo):null;
-    if(sh){c.fillStyle='#3a1f0a';c.textAlign='center';c.font='15px Bungee';c.fillText('MUSEUM',sg.x,sh.gy-sh.h*.72);c.font='600 11px Fredoka';c.fillText('press M',sg.x,sh.gy-sh.h*.55)}
-    // warm glow from the museum entrance & lamp post
-    const gyM=Dig.footY(11*TS,320),gyL=Dig.footY(5.3*TS,40);
+    const P=(pr)=>{const im=PIC['prop_'+pr.n];if(!im||!im.width)return null;const m=Dig.propMeta(pr.n),sc=pr.w/m.w,h=pr.w*im.height/im.width,gy=Dig.footY(pr.x,pr.w),contact=gy+PROP_PLANT,top=contact-(m.ob+1)*sc;
+      // tight soft AO right at the visible feet — not a hovering drop-shadow
+      c.fillStyle='rgba(20,10,4,.26)';c.beginPath();c.ellipse(pr.x,contact-0.5,Math.min(pr.w*.34,pr.w>140?pr.w*.36:26),3.1,0,0,7);c.fill();
+      c.fillStyle='rgba(10,6,2,.2)';c.beginPath();c.ellipse(pr.x,contact-0.2,Math.min(pr.w*.16,14),1.6,0,0,7);c.fill();
+      c.drawImage(im,pr.x-pr.w/2,top,pr.w,h);return{h,gy,top,contact,sc}};
+    for(const pr of CAMP_PROPS){if(pr.n==='sign')continue;P(pr)}
+    const sg=CAMP_PROPS.find(pr=>pr.n==='sign'), sh=sg?P(sg):null;
+    if(sh){
+      // Sign board (source 255x259) occupies y=36..152 — center the two lines in that rectangle
+      const bt=sh.top+sh.h*(36/259), bb=sh.top+sh.h*(152/259), mid=(bt+bb)/2;
+      c.fillStyle='#3a1f0a';c.textAlign='center';c.textBaseline='middle';
+      c.font='15px Bungee';c.fillText('MUSEUM',sg.x,mid-9);
+      c.font='600 12px Fredoka';c.fillText('press M',sg.x,mid+10);
+      c.textBaseline='alphabetic';
+    }
+    const gyM=Dig.footY(11*TS,320)+PROP_PLANT,gyL=Dig.footY(5.3*TS,40)+PROP_PLANT;
     c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.25+.05*Math.sin(t*3);c.drawImage(Dig.tex.glowWarm,11*TS-80,gyM-140,160,160);c.globalAlpha=.3;c.drawImage(Dig.tex.glowWarm,5.3*TS+2-30,gyL-110,60,60);c.restore();
   },
   hero(c,h,p,t,tg){
     const D=Dig,im=PIC['hero_'+h.id],M=window.SPRMETA&&SPRMETA[h.id],CS=200;
-    c.fillStyle='rgba(0,0,0,.3)';c.beginPath();c.ellipse(p.x,p.y,13,3.5,0,0,7);c.fill();
+    const sd=D.shadow();
+    if(sd.a>0.02){c.fillStyle=`rgba(0,0,0,${sd.a})`;c.beginPath();c.ellipse(sd.x,sd.y,sd.rx,sd.ry,0,0,7);c.fill()}
     if(!im||!im.width||!M)return;
     let f=0,bobY=0,sx=1,sy=1,ox=0;
     const digging=D.mouse.down&&tg&&tg.ok&&D.on&&!D.paused;
@@ -1742,13 +1784,20 @@ const UI={
       <div class="btns"><button class="btn small" id="bMus">🏛️ Museum <span class="kb">M</span></button><button class="btn small" id="bSave">💾 Save</button><button class="btn small" id="bMenu">☰ <span class="kb">Esc</span></button></div></div>
     <div id="tools" class="panel">${TOOLS.map((t,i)=>`<button class="tool" data-tool="${t}"><span class="k">${i+1}</span><img src="${imgURL('tool_'+t)}" alt=""><span class="tn">${TOOLNAME[t]}</span></button>`).join('')}
       <button class="tool" id="bLamp" title="Hang a lamp"><span class="k">L</span><img src="${imgURL('tool_lamp')}" alt=""><span class="tn">Lamp</span></button></div>
-    <div id="hint"></div><div id="toast"></div>`;
+    <div id="hint"></div>
+    <div id="nearWarn" aria-live="polite"><div class="nw-icon">!</div><div class="nw-txt"><b>Artifact nearby</b><span>Switch to the Trowel (3) or Brush (4)</span></div></div>
+    <div id="toast"></div>`;
     $$('.tool[data-tool]').forEach(b=>b.onclick=()=>Game.setTool(b.dataset.tool));
     $('#bLamp').onclick=()=>Dig.placeLamp();
     $('#bMus').onclick=()=>Game.openMuseum(Dig.li);$('#bSave').onclick=()=>{Game.save(true)};$('#bMenu').onclick=()=>Game.pauseMenu();
     this.updTools();
   },
   updTools(){$$('.tool[data-tool]').forEach(b=>b.classList.toggle('sel',b.dataset.tool===Dig.tool))},
+  syncNear(){const el=$('#nearWarn'),h=$('#hint');if(!el)return;const on=!!(Dig.near&&Dig.near.on),d=on?Dig.near.d:99;
+    el.classList.toggle('on',on);el.dataset.d=on?String(d):'';
+    if(on){const inten=clamp(1-(d-1)/3,.4,1);el.style.setProperty('--nw',inten.toFixed(2));el.style.setProperty('--nwspd',(0.7+0.55*clamp((d-1)/2,0,1)).toFixed(2)+'s')}
+    if(h)h.classList.toggle('up',on)},
+
   hud(){
     const st=Dig.st;if(!st)return;
     $('#hScore').textContent=fmtN(st.score);$('#hTime').textContent=fmtTime(st.time);
@@ -1990,7 +2039,7 @@ const Game={
     const steps=[
       [TI('shovel'),'Welcome, Archaeologist!',`<p>Thirty real treasures lie hidden somewhere in this <b>huge</b> dig site — under sand, mud-brick ruins and solid rock.</p><p>Move with <span class="kb">A</span><span class="kb">D</span>, jump with <span class="kb">Space</span>. In any trench you've dug you can climb the walls with <span class="kb">W</span><span class="kb">S</span>.</p>`],
       [TI('pick'),'Four tools, four jobs',`<p><span class="kb">1</span> <b>Pickaxe</b> — fast, the only tool that breaks rock. Its vibration cracks anything fragile in the tiles right beside the strike!</p><p><span class="kb">2</span> <b>Shovel</b> — moves loose soil quickly. <span class="kb">3</span> <b>Trowel</b> — slow and gentle. <span class="kb">4</span> <b>Brush</b> — for lifting finds. <b>Hold the mouse</b> on a tile next to open space to dig it.</p>`],
-      [TI('loupe'),'Read the soil',`<p>There is no map and no detector — just you and the earth. Study every freshly exposed face: a <b>tiny fleck of red pottery, black charcoal or pale bone</b> right on the face can mean an artifact is buried in the very next block. But nature leaves similar specks everywhere, so look for flecks that <b>cluster</b>.</p><p>Listen too: when your tool strikes right beside a buried find you may hear a <b>faint ring</b>. Finding all 30 takes patience and a lot of digging!</p>`],
+      [TI('loupe'),'Read the soil',`<p>There is no map and no detector — just you and the earth. Study every freshly exposed face: a <b>tiny fleck of red pottery, black charcoal or pale bone</b> right on the face can mean an artifact is buried in the very next block. But nature leaves similar specks everywhere, so look for flecks that <b>cluster</b>.</p><p>When you step or aim within a few blocks of a buried find, a soft chime sounds and an <b>amber warning</b> pulses on the screen: switch to the <b>Trowel (3)</b> or <b>Brush (4)</b> before you strike. It will not tell you which way the artifact lies, only that one is close. A faint ring may also sound when your tool hits the tile beside one. Finding all 30 still takes patience and a lot of digging!</p>`],
       [TI('trowel'),'The gentle technique',`<p>1) When you see signs, <b>switch to the Trowel</b> and scrape toward them. 2) The trowel <b>exposes</b> an artifact when it reaches it. 3) Then <b>Brush</b> it free.</p><p>⚠️ Hitting an artifact with the shovel, or swinging the pickaxe right beside it, <b>CRACKS</b> it loose — it slips away and is re-buried somewhere else in the site.</p>`],
       [TI('lamp'),'Light',`<p>It gets dark underground. Your lantern lights the way; press <span class="kb">L</span> to hang lamps so you can find your way back through your tunnels. Stand by a lamp and press <span class="kb">L</span> again to take it down.</p>`],
       [TI('crate'),'The museum',`<p>Press <span class="kb">M</span> any time to visit your museum. At the <b>Curator's Desk</b> answer a question about each find — the answer is on its info card.</p><p>✔ Right: it becomes an exhibit you can turn and read. ✘ Wrong: it's re-buried at random and must be found again! Display all 30 to earn the museum's <b>deed</b>. Faster finds and right answers score more.</p>`]];
@@ -2197,7 +2246,7 @@ const Game={
 UI.toastScreen=function(msg,cls=''){let box=$('#stoast');if(!box){box=document.createElement('div');box.id='stoast';box.style.cssText='position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none';document.body.appendChild(box)}
   const d=document.createElement('div');d.className='tst '+cls;d.textContent=msg;box.appendChild(d);setTimeout(()=>{d.style.transition='opacity .5s';d.style.opacity=0;setTimeout(()=>d.remove(),500)},3200)};
 /* ---------- test / debug hooks (used by automated tests) ---------- */
-window.HB={Game,Dig,UI,Store,LEVELS,HEROES,CAMP,BASE,CAMP_PROPS,
+window.HB={Game,Dig,UI,Store,LEVELS,HEROES,CAMP,BASE,CAMP_PROPS,PROP_PLANT,NEAR_R,
   newGame(slot=0,hero='amara'){Game.slot=slot;Game.prof=newProfile(hero);Game.save();Game.levels()},
   arts(){return Dig.st.arts.map(a=>({...a}))},
   tp(x,y){Dig.p.x=x*TS+TS/2;Dig.p.y=y*TS;Dig.p.vx=Dig.p.vy=0;Dig.cam.x=Dig.p.x;Dig.cam.y=Dig.p.y},
