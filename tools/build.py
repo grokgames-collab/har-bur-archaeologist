@@ -8,12 +8,12 @@ fonts=[('Bungee','Bungee-Regular.ttf','400'),('Fredoka','Fredoka.ttf','300 700')
 css=''.join(f"@font-face{{font-family:'{n}';src:url(data:font/ttf;base64,{b64(S('src',f))}) format('truetype');font-weight:{w};font-display:block}}\n" for n,f,w in fonts)
 css+=open(S('src','style.css')).read()
 img={}
-for p in sorted(glob.glob(S('assets','art','*.webp'))+glob.glob(S('assets','scn','*.webp'))):
+for p in sorted(glob.glob(S('assets','art','*.webp'))+glob.glob(S('assets','scn','*.webp'))+glob.glob(S('assets','spr','*.webp'))):
     img[os.path.splitext(os.path.basename(p))[0]]='data:image/webp;base64,'+b64(p)
 wm=open('/workspace/where-on-earth-is-brysa-melbey/js/worldmap.js').read() if os.path.exists('/workspace/where-on-earth-is-brysa-melbey/js/worldmap.js') else 'const WORLD_POLYS=[];'
 wm=wm.replace('const WORLD_POLYS','window.WORLD_POLYS',1)
 js_files=['audio.js','music_ext.js','data_meso_egypt.js','data_india_china.js','data_greece.js','core.js','world.js','render.js','ui.js','main.js']
-js='\n'.join(open(S('src',f)).read() for f in js_files)
+js='window.SPRMETA='+open(S('src','sprmeta.json')).read()+';\n'+'\n'.join(open(S('src',f)).read() for f in js_files)
 html=f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Har-Bur Archaeologist</title>
@@ -33,6 +33,7 @@ html=f"""<!DOCTYPE html>
 <script>{js}</script>
 </body></html>"""
 trowel='<svg width="150" height="150" viewBox="0 0 120 120"><defs><linearGradient id="tg0" x1="0" x2="1"><stop offset="0" stop-color="#fff2b0"/><stop offset=".5" stop-color="#e3a63c"/><stop offset="1" stop-color="#9a5a12"/></linearGradient></defs><path d="M18 102 L44 76" stroke="#6b2e10" stroke-width="14" stroke-linecap="round"/><path d="M50 70 L104 14 L110 22 L58 78Z" fill="url(#tg0)" stroke="#5a3408" stroke-width="3"/><circle cx="96" cy="26" r="4" fill="#fff"/></svg>'
+trowel=f'<img src="{img["tool_trowel"]}" style="width:170px;filter:drop-shadow(0 0 30px rgba(255,190,90,.6))" alt="">'
 html=html.replace('{{TROWEL}}',trowel)
 out=S('har-bur-archaeologist.html')
 open(out,'w').write(html)

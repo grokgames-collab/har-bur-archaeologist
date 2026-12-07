@@ -1,5 +1,6 @@
 'use strict';
 /* ===== Game flow: screens, saves, museum, cutscenes, input, loop ===== */
+const TI=n=>`<img src="${imgURL('tool_'+n)}" alt="" style="width:160px;height:160px;object-fit:contain;filter:drop-shadow(0 10px 18px rgba(0,0,0,.6))">`;
 const Game={
   slot:null,prof:null,scr:'boot',lastT:0,
   hero(){return heroById(this.prof?this.prof.hero:'amara')},
@@ -147,12 +148,12 @@ const Game={
   },
   tutorial(after){
     const steps=[
-      [ICON.shovel,'Welcome, Archaeologist!',`<p>Thirty real treasures lie hidden somewhere in this <b>huge</b> dig site — under sand, mud-brick ruins and solid rock.</p><p>Move with <span class="kb">A</span><span class="kb">D</span>, jump with <span class="kb">Space</span>. In any trench you've dug you can climb the walls with <span class="kb">W</span><span class="kb">S</span>.</p>`],
-      [ICON.pick,'Four tools, four jobs',`<p><span class="kb">1</span> <b>Pickaxe</b> — fast, the only tool that breaks rock. Its vibration cracks anything fragile in the tiles right beside the strike!</p><p><span class="kb">2</span> <b>Shovel</b> — moves loose soil quickly. <span class="kb">3</span> <b>Trowel</b> — slow and gentle. <span class="kb">4</span> <b>Brush</b> — for lifting finds. <b>Hold the mouse</b> on a tile next to open space to dig it.</p>`],
-      [ICON.survey,'Read the soil',`<p>Look closely at freshly exposed soil. <b>Flecks of red pottery, black charcoal and pale bone or green copper</b> mean an artifact is within 2 m. A tiny <b>glint</b> means it's right there. You'll hear a soft chime when you're close.</p><p><span class="kb">Q</span> fires a <b>survey pulse</b> that tells you whether anything is nearby (but not which way). It needs time to recharge.</p>`],
-      [ICON.trowel,'The gentle technique',`<p>1) When you see signs, <b>switch to the Trowel</b> and scrape toward them. 2) The trowel <b>exposes</b> an artifact when it reaches it. 3) Then <b>Brush</b> it free.</p><p>⚠️ Hitting an artifact with the shovel, or swinging the pickaxe right beside it, <b>CRACKS</b> it loose — it slips away and is re-buried somewhere else in the site.</p>`],
-      [ICON.lamp,'Light & maps',`<p>It gets dark underground. Your lantern lights the way; press <span class="kb">L</span> to hang lamps that mark your tunnels. The mini-map (top right) shows everywhere you've dug.</p>`],
-      [ICON.trowelGold,'The museum',`<p>Press <span class="kb">M</span> any time to visit your museum. At the <b>Curator's Desk</b> answer a question about each find — the answer is on its info card.</p><p>✔ Right: it becomes an exhibit you can turn and read. ✘ Wrong: it's re-buried at random and must be found again! Display all 30 to earn the museum's <b>deed</b>. Faster finds and right answers score more.</p>`]];
+      [TI('shovel'),'Welcome, Archaeologist!',`<p>Thirty real treasures lie hidden somewhere in this <b>huge</b> dig site — under sand, mud-brick ruins and solid rock.</p><p>Move with <span class="kb">A</span><span class="kb">D</span>, jump with <span class="kb">Space</span>. In any trench you've dug you can climb the walls with <span class="kb">W</span><span class="kb">S</span>.</p>`],
+      [TI('pick'),'Four tools, four jobs',`<p><span class="kb">1</span> <b>Pickaxe</b> — fast, the only tool that breaks rock. Its vibration cracks anything fragile in the tiles right beside the strike!</p><p><span class="kb">2</span> <b>Shovel</b> — moves loose soil quickly. <span class="kb">3</span> <b>Trowel</b> — slow and gentle. <span class="kb">4</span> <b>Brush</b> — for lifting finds. <b>Hold the mouse</b> on a tile next to open space to dig it.</p>`],
+      [TI('loupe'),'Read the soil',`<p>There is no map and no detector — just you and the earth. Study every freshly exposed face: a <b>tiny fleck of red pottery, black charcoal or pale bone</b> right on the face can mean an artifact is buried in the very next block. But nature leaves similar specks everywhere, so look for flecks that <b>cluster</b>.</p><p>Listen too: when your tool strikes right beside a buried find you may hear a <b>faint ring</b>. Finding all 30 takes patience and a lot of digging!</p>`],
+      [TI('trowel'),'The gentle technique',`<p>1) When you see signs, <b>switch to the Trowel</b> and scrape toward them. 2) The trowel <b>exposes</b> an artifact when it reaches it. 3) Then <b>Brush</b> it free.</p><p>⚠️ Hitting an artifact with the shovel, or swinging the pickaxe right beside it, <b>CRACKS</b> it loose — it slips away and is re-buried somewhere else in the site.</p>`],
+      [TI('lamp'),'Light',`<p>It gets dark underground. Your lantern lights the way; press <span class="kb">L</span> to hang lamps so you can find your way back through your tunnels. Stand by a lamp and press <span class="kb">L</span> again to take it down.</p>`],
+      [TI('crate'),'The museum',`<p>Press <span class="kb">M</span> any time to visit your museum. At the <b>Curator's Desk</b> answer a question about each find — the answer is on its info card.</p><p>✔ Right: it becomes an exhibit you can turn and read. ✘ Wrong: it's re-buried at random and must be found again! Display all 30 to earn the museum's <b>deed</b>. Faster finds and right answers score more.</p>`]];
     let k=0;
     const draw=()=>{const s=steps[k];const b=UI.modal(`<div class="tutStep"><div class="ico">${s[0]}</div><div><h2>${s[1]}</h2>${s[2]}</div></div>
       <div class="dots">${steps.map((_,j)=>`<i class="${j===k?'on':''}"></i>`).join('')}</div>
@@ -315,7 +316,7 @@ const Game={
         if(['Space','ArrowUp','ArrowDown'].includes(e.code))e.preventDefault();
         const k=e.key.toLowerCase();
         if('1234'.includes(e.key)&&e.key.length===1)this.setTool(TOOLS[+e.key-1]);
-        else if(k==='q')D.survey();else if(k==='l')D.placeLamp();else if(k==='m'||k==='e'&&D.p.x<17*TS)this.openMuseum(D.li);
+        else if(k==='l')D.placeLamp();else if(k==='m'||k==='e'&&D.p.x<17*TS)this.openMuseum(D.li);
         else if(e.key==='Escape'||k==='p')this.pauseMenu();
       }else if(e.key==='Escape'&&UI.modalOpen&&!$('#mbox .initials'))UI.close();
       if(e.key.toLowerCase()==='n'&&!UI.modalOpen){const m=SFX.toggleMute();UI.toastScreen(m?'🔇 Muted':'🔊 Sound on')}
@@ -339,7 +340,7 @@ const Game={
     if(this.scr==='dig'&&Dig.st){
       if(!Dig.paused&&!document.hidden)Dig.update(dt);
       Render.draw(dt);
-      Dig.hudT-=dt;if(Dig.hudT<=0){Dig.hudT=.25;UI.hud();UI.minimap();
+      Dig.hudT-=dt;if(Dig.hudT<=0){Dig.hudT=.25;UI.hud();
         const dep=clamp(((Dig.p.y/TS)-BASE-1)/22,0,1);SFX.setMuffle(lerp(20000,700,Math.pow(dep,.7)))}
       Dig.saveT+=dt;if(this.saveSoon||Dig.saveT>20){this.saveSoon=false;Dig.saveT=0;this.save()}
     }

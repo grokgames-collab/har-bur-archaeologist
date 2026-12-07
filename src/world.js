@@ -12,7 +12,7 @@ const Dig={
   cam:{x:0,y:0,z:1.6,shake:0},
   keys:{},mouse:{x:0,y:0,wx:0,wy:0,down:false,in:false},
   tool:'shovel',dig:{tx:-1,ty:-1,prog:0,snd:0,msgT:0},
-  parts:[],wx:[],rings:[],tex:null,mmDirty:true,hudT:0,saveT:0,
+  parts:[],wx:[],tex:null,mmDirty:true,hudT:0,saveT:0,
   /* ---------- level setup ---------- */
   load(li,st,hero){
     this.li=li;this.L=LEVELS[li];this.st=st;this.hero=hero;
@@ -25,12 +25,12 @@ const Dig={
     p.vx=p.vy=0;p.climb=false;
     // safety: if stuck inside solid, move to surface
     if(this.boxHit(p.x,p.y))this.toSurface();
-    this.cam.x=p.x;this.cam.y=p.y-TS;this.parts=[];this.rings=[];this.wx=[];this.mmDirty=true;
+    this.cam.x=p.x;this.cam.y=p.y-TS;this.parts=[];this.wx=[];p.cheer=0;p.land=0;this.mmDirty=true;
     this.tool='shovel';
   },
   newLevelState(li){
     const seed=(Math.random()*2**31)|0;
-    return{seed,tiles:null,arts:[],time:0,score:0,lastFind:0,stats:{finds:0,correct:0,wrong:0,mishaps:0},lamps:[],surveyCD:0,kaiUsed:false,priya:3,px:0,py:0,done:false};
+    return{seed,tiles:null,arts:[],time:0,score:0,lastFind:0,stats:{finds:0,correct:0,wrong:0,mishaps:0},lamps:[],kaiUsed:false,priya:3,px:0,py:0,done:false};
   },
   idx:(x,y)=>y*WW+x,
   gen(seed){
@@ -40,6 +40,7 @@ const Dig={
       let h=BASE+Math.round(noise1(x/38,S)*3.2+noise1(x/9,S+1)*1.1);
       if(x<CAMP){const k=clamp((x-CAMP+8)/8,0,1);h=Math.round(lerp(BASE,h,k))}
       sf[x]=clamp(h,BASE-4,BASE+4);
+      if(x>0)sf[x]=clamp(sf[x],sf[x-1]-1,sf[x-1]+1);
     }
     const bands=[4,13,28,48];
     for(let x=0;x<WW;x++)for(let y=0;y<WH;y++){
@@ -134,10 +135,10 @@ const Dig={
     this.rebuildHints();this.mmDirty=true;
   },
   rebuildHints(){
-    const h=this.hint=new Uint8Array(WW*WH),R=this.hero.perk==='sense'?3:2;
+    const h=this.hint=new Uint8Array(WW*WH),R=this.hero.perk==='sense'?2:1;
     for(const a of this.st.arts){if(a.s!=='b'&&a.s!=='e')continue;
       for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){const x=a.x+dx,y=a.y+dy;if(x<0||y<0||x>=WW||y>=WH)continue;
-        const d=Math.max(Math.abs(dx),Math.abs(dy));const v=d<=1?2:1;const i=y*WW+x;if(v>h[i])h[i]=v}}
+        const v=1;const i=y*WW+x;if(v>h[i])h[i]=v}}
   },
   artAt(x,y){for(const a of this.st.arts)if((a.s==='b'||a.s==='e')&&a.x===x&&a.y===y)return a;return null},
   toSurface(){const x=clamp(Math.floor(this.p.x/TS),2,WW-3);let y=0;while(y<WH-1&&!this.solidAt(x,y))y++;this.p.x=x*TS+TS/2;this.p.y=y*TS;this.p.vy=0},
@@ -171,7 +172,7 @@ const Dig={
     // move Y
     let ny=p.y+p.vy*dt;const wasG=p.ground;p.ground=false;
     if(this.boxHit(p.x,ny)){
-      if(p.vy>0){ny=Math.floor(ny/TS)*TS;if(this.boxHit(p.x,ny))ny=p.y;p.ground=true;if(!wasG&&p.vy>420){SFX.sfx('thud');this.dust(p.x,p.y,8)}}
+      if(p.vy>0){ny=Math.floor(ny/TS)*TS;if(this.boxHit(p.x,ny))ny=p.y;p.ground=true;if(!wasG&&p.vy>250){p.land=.18;if(p.vy>420){SFX.sfx('thud');this.dust(p.x,p.y,8)}}}
       else{ny=Math.floor((ny-this.PH)/TS+1)*TS+this.PH+.01;if(this.boxHit(p.x,ny))ny=p.y}
       p.vy=0;
     }else if(p.vy>=0&&this.boxHit(p.x,ny+1))p.ground=true;
@@ -185,7 +186,7 @@ const Dig={
   mul(tool){const h=this.hero.perk;if((tool==='pick'||tool==='shovel')&&h==='shovel')return .8;if(tool==='trowel'&&h==='trowel')return .75;if(tool==='brush'&&h==='brush')return .75;return 1},
   digTime(tool,t){
     const T={pick:{2:.32,3:.95,4:.6},shovel:{2:.4,3:Infinity,4:1.0},trowel:{2:1.0,3:Infinity,4:1.6},brush:{2:4.5,3:Infinity,4:Infinity}};
-    return T[tool][t]*this.mul(tool);
+    return T[tool][t]*this.mul(tool)*(t===4&&this.hero.perk==='brick'?.6:1);
   },
   target(){
     const m=this.mouse;if(!m.in)return null;
@@ -207,7 +208,8 @@ const Dig={
     p.face=tg.tx*TS+TS/2>p.x?1:-1;p.swing+=dt;
     const sndInt={pick:.3,shovel:.36,trowel:.24,brush:.32}[tool];
     dg.snd-=dt;
-    const strike=()=>{if(dg.snd<=0){dg.snd=sndInt;SFX.sfx(tool==='pick'&&tg.t===T_ROCK?'clunk':tool);this.chips(tg.tx,tg.ty,tool==='brush'?2:tool==='trowel'?3:5)}};
+    const strike=()=>{if(dg.snd<=0){dg.snd=sndInt;SFX.sfx(tool==='pick'&&tg.t===T_ROCK?'clunk':tool);this.impact(tg.tx,tg.ty,tool,tg.t);
+      if(Math.random()<.3&&this.st.arts.some(a=>a.s==='b'&&Math.max(Math.abs(a.x-tg.tx),Math.abs(a.y-tg.ty))===1))setTimeout(()=>SFX.sfx('hint'),120)}};
     if(art){
       if(tool==='pick'||tool==='shovel'){strike();dg.prog+=dt/0.5;if(dg.prog>=.35){dg.prog=0;this.mishap(art,tool)}return}
       if(tool==='trowel'){
@@ -244,6 +246,16 @@ const Dig={
   },
   chips(tx,ty,n){const i=ty*WW+tx,t=this.tiles[i];const col=t===T_ROCK?this.rockCol(this.strat[i]):t===T_BRICK?this.L.brick:this.L.soil[this.strat[i]][0];
     for(let k=0;k<n;k++)this.parts.push({x:tx*TS+TS/2+(Math.random()-.5)*TS,y:ty*TS+TS/2+(Math.random()-.5)*TS,vx:(Math.random()-.5)*120,vy:-Math.random()*120,g:700,life:.5+Math.random()*.4,t:0,s:1.5+Math.random()*2.5,c:shade(col,(Math.random()-.5)*.5),k:'chunk'})},
+  impact(tx,ty,tool,t){
+    const p=this.p,cx=tx*TS+TS/2,cy=ty*TS+TS/2,dir=p.face;
+    if(tool==='pick'){this.chips(tx,ty,8);this.cam.shake=Math.max(this.cam.shake,t===T_ROCK?4:2.2);
+      if(t===T_ROCK||t===T_BRICK)for(let k=0;k<6;k++){const a=Math.random()*6.28,v=120+Math.random()*200;this.parts.push({x:cx-dir*12,y:cy,vx:Math.cos(a)*v,vy:Math.sin(a)*v-80,g:600,life:.25+Math.random()*.2,t:0,s:1.6,c:'#fff3c0',k:'spark'})}
+      this.parts.push({x:cx-dir*10,y:cy,vx:0,vy:0,g:0,life:.1,t:0,s:7,c:'#fff6dc',k:'flash'})}
+    else if(tool==='shovel'){this.cam.shake=Math.max(this.cam.shake,1.4);const i=ty*WW+tx,col=t===T_BRICK?this.L.brick:this.L.soil[this.strat[i]][0];
+      for(let k=0;k<9;k++)this.parts.push({x:cx+(Math.random()-.5)*16,y:cy+(Math.random()-.5)*10,vx:-dir*(60+Math.random()*140),vy:-120-Math.random()*200,g:950,life:1+Math.random()*.5,t:0,s:2.5+Math.random()*3.5,c:shade(col,(Math.random()-.5)*.35),k:'chunk'});this.dust(cx,cy,2)}
+    else if(tool==='trowel'){this.chips(tx,ty,3);this.dust(cx,cy,1)}
+    else{this.dust(cx-dir*6,cy,3);this.chips(tx,ty,1)}
+  },
   dust(x,y,n){for(let k=0;k<n;k++)this.parts.push({x:x+(Math.random()-.5)*20,y:y+(Math.random()-.5)*10,vx:(Math.random()-.5)*40,vy:-10-Math.random()*25,g:-5,life:1.2+Math.random(),t:0,s:6+Math.random()*10,c:this.L.dust,k:'dust'})},
   sparkle(x,y,n,c='#ffe28a'){for(let k=0;k<n;k++){const a=Math.random()*Math.PI*2,v=40+Math.random()*180;this.parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-60,g:120,life:.7+Math.random()*.8,t:0,s:2+Math.random()*3,c,k:'spark'})}},
   mishap(a,tool){
@@ -266,25 +278,11 @@ const Dig={
     let gain=0,bonus=0;
     if(!a.first){a.first=true;const gap=st.time-st.lastFind;bonus=Math.round(750*Math.max(0,1-gap/600));gain=250+bonus;st.stats.finds++;st.lastFind=st.time}
     st.score+=gain;a.ft=st.time;
-    SFX.sfx('collect');this.sparkle(a.x*TS+TS/2,a.y*TS+TS/2,60);this.cam.shake=3;
+    SFX.sfx('collect');this.sparkle(a.x*TS+TS/2,a.y*TS+TS/2,60);this.cam.shake=3;this.p.cheer=1.5;
     this.rebuildHints();
     this.mouse.down=false;
     Game.autosave();
     UI.findCard(this.li,a.i,gain,bonus);
-  },
-  survey(){
-    const st=this.st;if(st.surveyCD>0){SFX.sfx('deny');this.msg(`Survey kit recharging… ${Math.ceil(st.surveyCD)}s`);return}
-    const R=14*(this.hero.perk==='map'?1.4:1);
-    st.surveyCD=75*(this.hero.perk==='survey'?.7:1);
-    const px=this.p.x/TS,py=(this.p.y-this.PH/2)/TS;let best=1e9;
-    for(const a of st.arts)if(a.s==='b'||a.s==='e'){const d=Math.hypot(a.x+.5-px,a.y+.5-py);if(d<best)best=d}
-    this.rings.push({x:this.p.x,y:this.p.y-this.PH/2,r:0,max:R*TS,t:0});
-    SFX.sfx('survey');
-    setTimeout(()=>{
-      if(best<=R*.45)UI.toast('📡 Survey: STRONG echo — an artifact is very close (within about '+Math.round(R*.45)+' m). Look for flecks of pottery & charcoal!','good');
-      else if(best<=R)UI.toast('📡 Survey: faint echo — something lies within about '+Math.round(R)+' m of here.');
-      else UI.toast('📡 Survey: silence. Nothing within '+Math.round(R)+' m — try another area.');
-    },900);
   },
   placeLamp(){
     const p=this.p,tx=Math.floor(p.x/TS),ty=Math.floor((p.y-this.PH+8)/TS);
@@ -298,7 +296,7 @@ const Dig={
   /* ---------- update ---------- */
   update(dt){
     const st=this.st;
-    st.time+=dt;if(st.surveyCD>0)st.surveyCD=Math.max(0,st.surveyCD-dt);
+    st.time+=dt;if(this.p.cheer>0)this.p.cheer-=dt;if(this.p.land>0)this.p.land-=dt;
     this.updatePlayer(dt);this.updateDig(dt);
     const p=this.p,c=this.cam;
     // mouse world coords
@@ -306,12 +304,6 @@ const Dig={
     if(c.shake>0)c.shake=Math.max(0,c.shake-dt*25);
     for(const q of this.parts){q.t+=dt;q.vy+=q.g*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;if(q.k==='chunk'){const tx=Math.floor(q.x/TS),ty=Math.floor(q.y/TS);if(this.solidAt(tx,ty)&&q.vy>0){q.vy*=-.3;q.vx*=.6;q.y=ty*TS-1}}}
     this.parts=this.parts.filter(q=>q.t<q.life);if(this.parts.length>700)this.parts.splice(0,this.parts.length-700);
-    for(const r of this.rings){r.t+=dt;r.r=r.max*Math.min(1,r.t/1.2)}
-    this.rings=this.rings.filter(r=>r.t<1.6);
-    // hint glints play a soft chime when very close
-    this.glintT=(this.glintT||0)-dt;
-    if(this.glintT<=0){this.glintT=2.5;const tx=Math.floor(p.x/TS),ty=Math.floor((p.y-20)/TS);
-      for(const a of st.arts)if(a.s==='b'&&Math.abs(a.x-tx)<=2&&Math.abs(a.y-ty)<=2&&this.anyOpenNear(a.x,a.y)){SFX.sfx('hint');break}}
     this.weather(dt);
   },
   anyOpenNear(x,y){for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(!this.solidAt(x+dx,y+dy))return true;return false},
@@ -365,6 +357,15 @@ const Dig={
         for(let row=0;row<2;row++){const off=(row+v)%2?-8:0;for(let k=-1;k<3;k++){const x=off+k*16+1,y=row*16+1;const c=shade(bc,(r()-.5)*.22);const gr=g.createLinearGradient(0,y,0,y+14);gr.addColorStop(0,shade(c,.18));gr.addColorStop(1,shade(c,-.18));g.fillStyle=gr;g.fillRect(x,y,14,14);g.fillStyle='rgba(0,0,0,.15)';for(let q=0;q<5;q++)g.fillRect(x+r()*12,y+r()*12,1.5,1.5)}}},900+v));
       T.bed.push(mk((g,r)=>{g.fillStyle='#17131a';g.fillRect(0,0,TS,TS);for(let i=0;i<5;i++){g.fillStyle=shade('#2a2530',(r()-.5)*.4);g.beginPath();g.moveTo(r()*TS,r()*TS);g.lineTo(r()*TS,r()*TS);g.lineTo(r()*TS,r()*TS);g.fill()}},950+v));
     }
+    T.ter=[];
+    for(let k=0;k<9;k++){const im=PIC[`ter_${L.id}_${k}`];const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');
+      if(im&&im.width){for(let q=0;q<4;q++)g.drawImage(im,(q&1)*256,(q>>1)*256,256,256)}
+      else{g.fillStyle=k<5?L.soil[k][0]:k===5?L.rock:k===6?L.brick:'#222';g.fillRect(0,0,512,512)}
+      try{const d=g.getImageData(0,0,512,512).data;let s=0;for(let i=0;i<d.length;i+=4*97)s+=.3*d[i]+.59*d[i+1]+.11*d[i+2];const lum=s/(d.length/(4*97)),cap=k>=5?118:150;
+        if(lum>cap){g.globalCompositeOperation='multiply';const f=Math.round(255*cap/lum);g.fillStyle=`rgb(${f},${f},${f})`;g.fillRect(0,0,512,512);g.globalCompositeOperation='source-over'}}catch(e){}
+      T.ter.push(c)}
+    // hero sprite strip + warm rim-light silhouette
+    const hs=PIC['hero_'+this.hero.id];if(hs&&hs.width){const c=document.createElement('canvas');c.width=hs.width;c.height=hs.height;const g=c.getContext('2d');g.drawImage(hs,0,0);g.globalCompositeOperation='source-in';g.fillStyle='rgba(255,226,170,1)';g.fillRect(0,0,c.width,c.height);T.rim=c}
     // surface crust (drawn over top-exposed surface tiles)
     const grassy=L.weather!=='sand'&&L.weather!=='dust';
     T.crust=[0,1,2].map(v=>{const c=document.createElement('canvas');c.width=TS;c.height=TS+10;const g=c.getContext('2d'),r=mulberry32(999+v);

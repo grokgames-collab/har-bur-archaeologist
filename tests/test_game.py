@@ -13,7 +13,7 @@ CARVE="""(a)=>{const D=HB.Dig;const W=360;for(let y=a.y-2;y<=a.y;y++)for(let x=a
 async def main():
     async with async_playwright() as p:
         b=await p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--autoplay-policy=no-user-gesture-required'])
-        ctx=await b.new_context(viewport={'width':1600,'height':900})
+        ctx=await b.new_context(viewport={'width':1920,'height':1080})
         page=await ctx.new_page()
         errs=[];net=[]
         page.on('console',lambda m: errs.append(m.text) if m.type=='error' else None)
@@ -46,6 +46,20 @@ async def main():
         await page.evaluate('HB.UI.close()'); await page.wait_for_timeout(2500)
         await page.screenshot(path=SH+'/06_dig_surface.png')
         n=await page.evaluate("HB.arts().length"); check('30 artifacts hidden', n==30)
+        r=await page.evaluate("""(()=>({mini:!!document.querySelector('#mini,canvas#minimap,.minimap'),survey:!!document.querySelector('#bSurvey'),fn:typeof HB.Dig.survey,
+          imgs:document.querySelectorAll('#tools img').length,svgs:document.querySelectorAll('#tools svg').length,
+          heroes:HB.HEROES.every(h=>PIC['hero_'+h.id]&&PIC['hero_'+h.id].width>0&&SPRMETA[h.id].length===12),
+          ter:['meso','egypt','india','china','greece'].every(l=>[0,1,2,3,4,5,6,7,8].every(k=>PIC['ter_'+l+'_'+k].width>0)),
+          hud:document.querySelector('#hud').innerText}))()""")
+        check('no minimap / map / radar UI in the dig', not r['mini'] and not r['survey'] and r['fn']=='undefined', r)
+        check('toolbar uses painted tool art (no vector icons)', r['imgs']==5 and r['svgs']==0, (r['imgs'],r['svgs']))
+        check('all 10 anime hero sprite sheets + 45 terrain swatches loaded', r['heroes'] and r['ter'])
+        check('HUD text reveals no locations/distances', not any(w in r['hud'].lower() for w in ['signal','echo','survey','nearest','distance']), r['hud'][:200])
+        r=await page.evaluate("""(()=>{const D=HB.Dig,R=1;let bad=0,tot=0;for(let y=0;y<96;y++)for(let x=0;x<360;x++){const v=D.hint[y*360+x];if(!v)continue;tot++;
+          if(!D.st.arts.some(a=>(a.s==='b'||a.s==='e')&&Math.max(Math.abs(a.x-x),Math.abs(a.y-y))<=R))bad++}return[bad,tot]})()""")
+        check('soil hints are strictly local (within 1 tile of a buried find)', r[0]==0 and r[1]<=30*9, r)
+        await page.keyboard.press('q'); await page.wait_for_timeout(300)
+        check('Q no longer triggers any detector', not await page.evaluate("HB.UI.modalOpen") and await page.evaluate("!document.querySelector('#toast').innerText.toLowerCase().includes('survey')"))
         spread=await page.evaluate("(()=>{const a=HB.arts();const xs=a.map(q=>q.x),ys=a.map(q=>q.y);return[Math.min(...xs),Math.max(...xs),Math.min(...ys),Math.max(...ys)]})()")
         check('artifacts spread across huge site', spread[1]-spread[0]>250 and spread[3]-spread[2]>40, spread)
         closed=await page.evaluate("HB.arts().every(a=>HB.Dig.closed8(a.x,a.y))"); check('all artifacts fully buried at start', closed)

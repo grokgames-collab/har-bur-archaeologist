@@ -7,6 +7,8 @@ An anime-styled archaeology adventure for upper-middle-school players, inspired 
 
 ## Features
 - Title screen, then a level list (Mesopotamia → Egypt → India → China → Greece). Only Mesopotamia starts unlocked; the other sites unlock with codes typed on that screen.
+- Hand-painted anime look: every archaeologist is an animated sprite (idle, walk, pick, shovel, trowel, brush, climb, celebrate) with rim light and hair sway. Tools, terrain strata, camp props and lamps are painted, and digs throw chips, sparks and dust.
+- No map, radar or detector. The only clues are faint flecks in the soil right next to a find (which look just like the natural debris everywhere) and an occasional hollow sound when you strike next to one.
 - 10 playable archaeologists, each with a backstory and a field talent.
 - Each site is a huge excavation, 360 × 96 tiles, with strata, rock, buried mud-brick ruins and caverns. Thirty artifacts are hidden in it, and finding all of them should take about an hour or more.
 - **Gentle technique:** look for flecks of pottery, charcoal and bone in freshly exposed soil. Switch to the **Trowel** to expose the find, then lift it out with the **Brush**. A shovel blow on an artifact, or a pickaxe swing right beside one, cracks it loose and it gets re-buried somewhere else.
@@ -14,6 +16,8 @@ An anime-styled archaeology adventure for upper-middle-school players, inspired 
 - Scoring rewards fast finds, right answers, total time and accuracy. Three save slots, autosave, a victory deed cutscene, initials and a Hall of Fame.
 - Earn all five deeds to get the **Golden Key** cutscene and the Hall of All Museums, which includes an atlas of the real museums that hold each artifact.
 
-Controls: A/D move · Space jump · W/S climb trench walls · hold mouse to dig · 1–4 tools · Q survey · L lamp · M museum · Esc pause · N mute.
+Built for a desktop browser with keyboard and mouse (it opens straight from file://).
+
+Controls: A/D move · Space jump · W/S climb trench walls · hold mouse to dig · 1–4 tools · L lamp · M museum · Esc pause · N mute.
 
 Artifact illustrations are artistic renderings of the real objects. Source modules are in `src/`, and `tools/build.py` builds the single file.

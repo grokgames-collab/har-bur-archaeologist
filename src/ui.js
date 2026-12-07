@@ -13,16 +13,14 @@ const UI={
     <div class="tl"><div class="face" style="background-image:url(${imgURL('p_'+h.id)})"></div>
       <div class="stats panel"><div class="lvname">${esc(L.name)} · ${esc(L.museum)}</div>
       Score <b id="hScore">0</b> &nbsp; Time <b id="hTime">0:00</b><br>Exhibits <b id="hEx">0</b>/30 &nbsp; Crate <b id="hCrate">0</b> &nbsp; Mishaps <b id="hMis">0</b></div></div>
-    <div class="tr"><canvas id="mini" width="360" height="96"></canvas>
+    <div class="tr">
       <div class="btns"><button class="btn small" id="bMus">🏛️ Museum <span class="kb">M</span></button><button class="btn small" id="bSave">💾 Save</button><button class="btn small" id="bMenu">☰ <span class="kb">Esc</span></button></div></div>
-    <div id="tools" class="panel">${TOOLS.map((t,i)=>`<button class="tool" data-tool="${t}"><span class="k">${i+1}</span>${ICON[t]}<span class="tn">${TOOLNAME[t]}</span></button>`).join('')}
-      <button class="tool" id="bSurvey" title="Survey pulse"><span class="k">Q</span>${ICON.survey}<span class="tn">Survey</span></button>
-      <button class="tool" id="bLamp" title="Place lamp"><span class="k">L</span>${ICON.lamp}<span class="tn">Lamp</span></button></div>
+    <div id="tools" class="panel">${TOOLS.map((t,i)=>`<button class="tool" data-tool="${t}"><span class="k">${i+1}</span><img src="${imgURL('tool_'+t)}" alt=""><span class="tn">${TOOLNAME[t]}</span></button>`).join('')}
+      <button class="tool" id="bLamp" title="Hang a lamp"><span class="k">L</span><img src="${imgURL('tool_lamp')}" alt=""><span class="tn">Lamp</span></button></div>
     <div id="hint"></div><div id="toast"></div>`;
     $$('.tool[data-tool]').forEach(b=>b.onclick=()=>Game.setTool(b.dataset.tool));
-    $('#bSurvey').onclick=()=>Dig.survey();$('#bLamp').onclick=()=>Dig.placeLamp();
+    $('#bLamp').onclick=()=>Dig.placeLamp();
     $('#bMus').onclick=()=>Game.openMuseum(Dig.li);$('#bSave').onclick=()=>{Game.save(true)};$('#bMenu').onclick=()=>Game.pauseMenu();
-    this.mm=$('#mini').getContext('2d');this.mmImg=null;Dig.mmDirty=true;
     this.updTools();
   },
   updTools(){$$('.tool[data-tool]').forEach(b=>b.classList.toggle('sel',b.dataset.tool===Dig.tool))},
@@ -30,20 +28,9 @@ const UI={
     const st=Dig.st;if(!st)return;
     $('#hScore').textContent=fmtN(st.score);$('#hTime').textContent=fmtTime(st.time);
     $('#hEx').textContent=st.arts.filter(a=>a.s==='x').length;$('#hCrate').textContent=st.arts.filter(a=>a.s==='f').length;$('#hMis').textContent=st.stats.mishaps;
-    const sb=$('#bSurvey');const max=75*(Dig.hero.perk==='survey'?.7:1);sb.classList.toggle('cd',st.surveyCD>0);sb.style.setProperty('--p',(st.surveyCD/max*100)+'%');
     const p=Dig.p,depth=Math.max(0,Math.round((p.y/TS)-Dig.surf[clamp(Math.floor(p.x/TS),0,WW-1)]));
     $('#hint').innerHTML=depth>0?`Depth ${depth} m · <span class="kb">A</span><span class="kb">D</span> move · <span class="kb">W</span><span class="kb">S</span> climb trench walls · hold <b>mouse</b> to dig · <span class="kb">L</span> lamp`:
-      (p.x<17*TS?`🏛️ Press <span class="kb">M</span> to open your museum · `:'')+`<span class="kb">A</span><span class="kb">D</span> move · <span class="kb">Space</span> jump · hold <b>mouse</b> to dig · <span class="kb">1-4</span> tools · <span class="kb">Q</span> survey`;
-  },
-  minimap(){
-    const g=this.mm;if(!g)return;
-    if(Dig.mmDirty||!this.mmImg){Dig.mmDirty=false;const im=g.createImageData(WW,WH),d=im.data,t=Dig.tiles;
-      for(let i=0;i<t.length;i++){const v=t[i],o=i*4;let c;if(v===T_AIR)c=[120,150,190,40];else if(v===T_DUG)c=[240,205,140,255];else if(v===T_BED)c=[18,14,20,255];else c=[58,40,28,230];d[o]=c[0];d[o+1]=c[1];d[o+2]=c[2];d[o+3]=c[3]}
-      this.mmImg=im}
-    g.putImageData(this.mmImg,0,0);
-    g.fillStyle='#ffd27a';for(const l of Dig.st.lamps)g.fillRect(l[0],l[1],1,1);
-    g.fillStyle='#ff5a8a';g.fillRect(9,BASE-3,4,3);
-    const p=Dig.p,px=Math.floor(p.x/TS),py=Math.floor((p.y-20)/TS);g.fillStyle='#fff';g.fillRect(px-1,py-1,3,3);g.fillStyle=Dig.hero.color;g.fillRect(px,py,1,1);
+      (p.x<17*TS?`🏛️ Press <span class="kb">M</span> to open your museum · `:'')+`<span class="kb">A</span><span class="kb">D</span> move · <span class="kb">Space</span> jump · hold <b>mouse</b> to dig · <span class="kb">1-4</span> tools`;
   },
   /* ---------- find card ---------- */
   findCard(li,i,gain,bonus){
