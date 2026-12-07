@@ -108,7 +108,7 @@ input{font-family:inherit}
 .tool{width:74px;height:74px;border-radius:16px;background:linear-gradient(180deg,#3b2a1a,#1c120a);border:2px solid rgba(255,255,255,.12);position:relative;display:flex;align-items:center;justify-content:center;transition:transform .15s,border-color .15s}
 .tool svg,.tool img{width:58px;height:58px;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(0,0,0,.6))}
 #game{cursor:none}
-.tool .k{position:absolute;left:5px;top:3px;font-family:'Bungee';font-size:12px;color:var(--gold)}
+.tool .k{position:absolute;left:4px;top:3px;font-family:'Bungee';font-size:13px;line-height:1.15;color:var(--gold);background:rgba(16,10,4,.78);padding:1px 5px 0;border-radius:4px;z-index:1;pointer-events:none}
 .tool .tn{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font-size:12px;white-space:nowrap;opacity:0;transition:.2s;text-shadow:0 1px 3px #000}
 .tool.sel{border-color:var(--gold);transform:translateY(-6px);box-shadow:0 0 18px rgba(255,200,100,.5)}
 .tool.sel .tn{opacity:1}

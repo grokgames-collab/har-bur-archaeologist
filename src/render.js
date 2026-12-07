@@ -186,16 +186,14 @@ const Render={
     c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.35+.1*Math.sin(t*11+x);c.drawImage(Dig.tex.glowWarm,x-26,y-12,52,52);c.restore();
   },
   camp(c,t,L){
-    const gy=BASE*TS;
-    const P=(n,x,w,yo=0)=>{const im=PIC['prop_'+n];if(!im||!im.width)return 0;const h=w*im.height/im.width;
-      c.fillStyle='rgba(0,0,0,.22)';c.beginPath();c.ellipse(x,gy,w*.5,6,0,0,7);c.fill();c.drawImage(im,x-w/2,gy-h+yo,w,h);return h};
-    P('barrels',3.2*TS,64,2);P('lamppost',5.3*TS,40,2);
-    P('museum',11*TS,320,4);
-    const sh=P('sign',17.6*TS,100,2);
-    if(sh){c.fillStyle='#3a1f0a';c.textAlign='center';c.font='15px Bungee';c.fillText('MUSEUM',17.6*TS,gy-sh*.72);c.font='600 11px Fredoka';c.fillText('press M',17.6*TS,gy-sh*.55)}
-    P('crates',21*TS,96,2);P('sieve',24.6*TS,90,3);P('supply',29*TS,150,3);P('barrow',33.2*TS,78,3);P('tripod',35.6*TS,46,2);
+    const P=(n,x,w,yo=0)=>{const im=PIC['prop_'+n];if(!im||!im.width)return 0;const h=w*im.height/im.width,gy=Dig.footY(x,w);
+      c.fillStyle='rgba(0,0,0,.22)';c.beginPath();c.ellipse(x,gy,w*.5,6,0,0,7);c.fill();c.drawImage(im,x-w/2,gy-h+yo,w,h);return{h,gy}};
+    for(const p of CAMP_PROPS){if(p.n==='sign')continue;P(p.n,p.x,p.w,p.yo)}
+    const sg=CAMP_PROPS.find(p=>p.n==='sign'), sh=sg?P(sg.n,sg.x,sg.w,sg.yo):null;
+    if(sh){c.fillStyle='#3a1f0a';c.textAlign='center';c.font='15px Bungee';c.fillText('MUSEUM',sg.x,sh.gy-sh.h*.72);c.font='600 11px Fredoka';c.fillText('press M',sg.x,sh.gy-sh.h*.55)}
     // warm glow from the museum entrance & lamp post
-    c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.25+.05*Math.sin(t*3);c.drawImage(Dig.tex.glowWarm,11*TS-80,gy-140,160,160);c.globalAlpha=.3;c.drawImage(Dig.tex.glowWarm,5.3*TS+2-30,gy-110,60,60);c.restore();
+    const gyM=Dig.footY(11*TS,320),gyL=Dig.footY(5.3*TS,40);
+    c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.25+.05*Math.sin(t*3);c.drawImage(Dig.tex.glowWarm,11*TS-80,gyM-140,160,160);c.globalAlpha=.3;c.drawImage(Dig.tex.glowWarm,5.3*TS+2-30,gyL-110,60,60);c.restore();
   },
   hero(c,h,p,t,tg){
     const D=Dig,im=PIC['hero_'+h.id],M=window.SPRMETA&&SPRMETA[h.id],CS=200;

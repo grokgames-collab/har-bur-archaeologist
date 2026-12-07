@@ -60,6 +60,8 @@ async def main():
         check('soil hints are strictly local (within 1 tile of a buried find)', r[0]==0 and r[1]<=30*9, r)
         await page.keyboard.press('q'); await page.wait_for_timeout(300)
         check('Q no longer triggers any detector', not await page.evaluate("HB.UI.modalOpen") and await page.evaluate("!document.querySelector('#toast').innerText.toLowerCase().includes('survey')"))
+        keys=await page.evaluate("[...document.querySelectorAll('#tools .k')].map(e=>e.textContent.trim())")
+        check('toolbar hotkeys are 1, 2, 3, 4 and L (lamp is L, not 4)', keys==['1','2','3','4','L'], keys)
         spread=await page.evaluate("(()=>{const a=HB.arts();const xs=a.map(q=>q.x),ys=a.map(q=>q.y);return[Math.min(...xs),Math.max(...xs),Math.min(...ys),Math.max(...ys)]})()")
         check('artifacts spread across huge site', spread[1]-spread[0]>250 and spread[3]-spread[2]>40, spread)
         closed=await page.evaluate("HB.arts().every(a=>HB.Dig.closed8(a.x,a.y))"); check('all artifacts fully buried at start', closed)
@@ -194,6 +196,25 @@ async def main():
         r2=await page.evaluate(f"(()=>{{HB.aim({r['x']},{r['y']});HB.Game.setTool('shovel');HB.digFor(2);const a=HB.Dig.st.arts[0];const first=[a.x,a.y,HB.Dig.st.kaiUsed];HB.digFor(2);return[first,[a.x,a.y]]}})()")
         check("Kai's perk saves the first heavy-tool mistake only", r2[0][0]==r['x'] and r2[0][2] and r2[1]!=[r['x'],r['y']], r2)
         await page.wait_for_timeout(500)
+        # camp pad is flat and every surface prop sits on the ground at all 5 sites
+        camp_reports=[]
+        for li,name in enumerate(['meso','egypt','india','china','greece']):
+            r=await page.evaluate("""(li)=>{const G=HB.Game;G.prof.seenTut=true;G.prof.levels[HB.LEVELS[li].id]=null;G.enterLevel(li);HB.UI.close();
+              const D=HB.Dig,C=HB.CAMP,B=HB.BASE;
+              const uneven=[...Array(C).keys()].filter(x=>D.surf[x]!==B);
+              const feet=D.campFootings();
+              const floating=feet.filter(p=>p.maxG-p.minG>0||Math.abs(p.baseY-p.maxG)>0);
+              const spawnX=20*32,spawnOK=Math.abs((G.prof.levels[HB.LEVELS[li].id].px||D.p.x)-spawnX)<1?null:D.p.x;
+              // fresh spawn sits on the pad
+              const spawnY=Math.abs(D.p.y-D.groundY(D.p.x));
+              const tx=8,ty=D.surf[8],before=D.tileAt(tx,ty);
+              HB.tp(tx,ty);HB.aim(tx,ty);G.setTool('shovel');HB.digFor(2);
+              return{name:HB.LEVELS[li].id,uneven,floating,feet,spawnY,before,after:D.tileAt(tx,ty),pad:D.campPad(tx,ty)}}""", li)
+            camp_reports.append(r)
+            check(f'{name} camp pad is flat (slopes start after the equipment)', not r['uneven'], r['uneven'][:8] if r['uneven'] else '')
+            check(f'{name} every camp prop sits on the ground under its full footprint', not r['floating'], r['floating'] or [ {k:p[k] for k in ('n','baseY','minG','maxG')} for p in r['feet'] ])
+            check(f'{name} player spawns on the camp ground', r['spawnY']<=1, r['spawnY'])
+            check(f'{name} camp surface under props cannot be dug', r['before']>=2 and r['after']==r['before'] and r['pad'], (r['before'],r['after'],r['pad']))
         check('no JS errors', not errs, errs[:5])
         check('no network requests (fully self-contained)', not net, net[:5])
         await b.close()

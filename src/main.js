@@ -357,7 +357,7 @@ const Game={
 UI.toastScreen=function(msg,cls=''){let box=$('#stoast');if(!box){box=document.createElement('div');box.id='stoast';box.style.cssText='position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none';document.body.appendChild(box)}
   const d=document.createElement('div');d.className='tst '+cls;d.textContent=msg;box.appendChild(d);setTimeout(()=>{d.style.transition='opacity .5s';d.style.opacity=0;setTimeout(()=>d.remove(),500)},3200)};
 /* ---------- test / debug hooks (used by automated tests) ---------- */
-window.HB={Game,Dig,UI,Store,LEVELS,HEROES,
+window.HB={Game,Dig,UI,Store,LEVELS,HEROES,CAMP,BASE,CAMP_PROPS,
   newGame(slot=0,hero='amara'){Game.slot=slot;Game.prof=newProfile(hero);Game.save();Game.levels()},
   arts(){return Dig.st.arts.map(a=>({...a}))},
   tp(x,y){Dig.p.x=x*TS+TS/2;Dig.p.y=y*TS;Dig.p.vx=Dig.p.vy=0;Dig.cam.x=Dig.p.x;Dig.cam.y=Dig.p.y},

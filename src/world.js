@@ -1,10 +1,17 @@
 'use strict';
 /* ===== Dig site: generation, physics, digging, rendering ===== */
-const TS=32, WW=360, WH=96, BASE=14, CAMP=36;
+const TS=32, WW=360, WH=96, BASE=14, CAMP=40;
 const T_AIR=0,T_DUG=1,T_SOIL=2,T_ROCK=3,T_BRICK=4,T_BED=5;
 const TOOLS=['pick','shovel','trowel','brush'];
 const TOOLNAME={pick:'Pickaxe',shovel:'Shovel',trowel:'Trowel',brush:'Brush'};
 const REACH=2.7;
+/* camp props: x is the centre in world pixels, w is draw width, yo plants the feet a few px into the dirt */
+const CAMP_PROPS=[
+  {n:'barrels',x:3.2*TS,w:64,yo:2},{n:'lamppost',x:5.3*TS,w:40,yo:2},
+  {n:'museum',x:11*TS,w:320,yo:4},{n:'sign',x:17.6*TS,w:100,yo:2},
+  {n:'crates',x:21*TS,w:96,yo:2},{n:'sieve',x:24.6*TS,w:90,yo:3},
+  {n:'supply',x:29*TS,w:150,yo:3},{n:'barrow',x:33.2*TS,w:78,yo:3},{n:'tripod',x:35.6*TS,w:46,yo:2}
+];
 const Dig={
   on:false,paused:false,L:null,li:0,st:null,hero:null,
   tiles:null,strat:null,surf:null,hint:null,
@@ -21,7 +28,7 @@ const Dig={
     else this.placeAll();
     this.rebuildHints();this.makeTextures();this.makeSilhouettes();
     const p=this.p;
-    if(st.px){p.x=st.px;p.y=st.py}else{p.x=20*TS;p.y=BASE*TS}
+    if(st.px){p.x=st.px;p.y=st.py}else{p.x=20*TS;p.y=this.groundY(p.x)}
     p.vx=p.vy=0;p.climb=false;
     // safety: if stuck inside solid, move to surface
     if(this.boxHit(p.x,p.y))this.toSurface();
@@ -38,7 +45,8 @@ const Dig={
     const t=this.tiles=new Uint8Array(WW*WH),st=this.strat=new Uint8Array(WW*WH),sf=this.surf=new Int16Array(WW);
     for(let x=0;x<WW;x++){
       let h=BASE+Math.round(noise1(x/38,S)*3.2+noise1(x/9,S+1)*1.1);
-      if(x<CAMP){const k=clamp((x-CAMP+8)/8,0,1);h=Math.round(lerp(BASE,h,k))}
+      if(x<CAMP)h=BASE;                  // keep the whole camp pad perfectly flat
+      else{const k=clamp((x-CAMP)/8,0,1);h=Math.round(lerp(BASE,h,k))}
       sf[x]=clamp(h,BASE-4,BASE+4);
       if(x>0)sf[x]=clamp(sf[x],sf[x-1]-1,sf[x-1]+1);
     }
@@ -89,6 +97,13 @@ const Dig={
   solidT:v=>v>=2,
   tileAt(x,y){if(x<0||x>=WW)return T_BED;if(y<0)return T_AIR;if(y>=WH)return T_BED;return this.tiles[y*WW+x]},
   solidAt(x,y){return this.tileAt(x,y)>=2},
+  /* pixel Y of the first solid ground at world x (accounts for digging; used to seat props and the player) */
+  groundY(px){const x=clamp(Math.floor(px/TS),0,WW-1);let y=0;while(y<WH&&this.tileAt(x,y)<2)y++;return y*TS},
+  /* highest (largest Y, i.e. lowest visually) ground under a horizontal footprint, so a prop never hangs over a dip */
+  footY(cx,w){let y=this.groundY(cx-w/2);for(let i=1;i<=8;i++)y=Math.max(y,this.groundY(cx-w/2+w*i/8));return y},
+  campPad(tx,ty){return tx>=0&&tx<CAMP&&ty>=0&&ty<this.surf[tx]+3},
+  campFootings(){return CAMP_PROPS.map(p=>{const baseY=this.footY(p.x,p.w),pts=[];for(let i=0;i<=8;i++)pts.push(this.groundY(p.x-p.w/2+p.w*i/8));return{n:p.n,x:p.x,w:p.w,yo:p.yo,baseY,minG:Math.min(...pts),maxG:Math.max(...pts)}})},
+
   open4(x,y){return!this.solidAt(x-1,y)||!this.solidAt(x+1,y)||!this.solidAt(x,y-1)||!this.solidAt(x,y+1)},
   closed8(x,y){for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const v=this.tileAt(x+dx,y+dy);if(v<2)return false}return true},
   okSpot(x,y,minD,avoid){
@@ -194,15 +209,16 @@ const Dig={
     const t=this.tileAt(tx,ty);
     const p=this.p,cx=p.x,cy=p.y-this.PH/2;
     const d=Math.hypot(tx*TS+TS/2-cx,ty*TS+TS/2-cy)/TS;
-    const ok=t>=2&&t!==T_BED&&tx>1&&tx<WW-2&&d<=REACH&&this.open4(tx,ty);
-    return{tx,ty,t,ok,d};
+    const pad=this.campPad(tx,ty);
+    const ok=t>=2&&t!==T_BED&&!pad&&tx>1&&tx<WW-2&&d<=REACH&&this.open4(tx,ty);
+    return{tx,ty,t,ok,d,pad};
   },
   msg(s,cls,force){const now=performance.now();if(!force&&now-this.dig.msgT<2600&&this.dig.lastMsg===s)return;this.dig.msgT=now;this.dig.lastMsg=s;UI.toast(s,cls)},
   updateDig(dt){
     const dg=this.dig,m=this.mouse;
     if(!m.down){dg.prog=0;dg.tx=-1;this.p.swing=0;return}
     const tg=this.target();
-    if(!tg||!tg.ok){dg.prog=0;this.p.swing=0;if(tg&&tg.t===T_BED)this.msg('Bedrock — nothing older than this down here!');else if(tg&&tg.t>=2&&tg.d>REACH)this.msg('Too far away — move closer to dig there.');else if(tg&&tg.t>=2&&!this.open4(tg.tx,tg.ty))this.msg('Dig from an open face — excavate layer by layer.');return}
+    if(!tg||!tg.ok){dg.prog=0;this.p.swing=0;if(tg&&tg.pad)this.msg('Careful — that is the camp. Walk past the equipment and start your trench there.');else if(tg&&tg.t===T_BED)this.msg('Bedrock — nothing older than this down here!');else if(tg&&tg.t>=2&&tg.d>REACH)this.msg('Too far away — move closer to dig there.');else if(tg&&tg.t>=2&&!this.open4(tg.tx,tg.ty))this.msg('Dig from an open face — excavate layer by layer.');return}
     if(tg.tx!==dg.tx||tg.ty!==dg.ty){dg.tx=tg.tx;dg.ty=tg.ty;dg.prog=0;dg.snd=0}
     const tool=this.tool,art=this.artAt(tg.tx,tg.ty),p=this.p;
     p.face=tg.tx*TS+TS/2>p.x?1:-1;p.swing+=dt;

@@ -117,7 +117,7 @@ input{font-family:inherit}
 .tool{width:74px;height:74px;border-radius:16px;background:linear-gradient(180deg,#3b2a1a,#1c120a);border:2px solid rgba(255,255,255,.12);position:relative;display:flex;align-items:center;justify-content:center;transition:transform .15s,border-color .15s}
 .tool svg,.tool img{width:58px;height:58px;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(0,0,0,.6))}
 #game{cursor:none}
-.tool .k{position:absolute;left:5px;top:3px;font-family:'Bungee';font-size:12px;color:var(--gold)}
+.tool .k{position:absolute;left:4px;top:3px;font-family:'Bungee';font-size:13px;line-height:1.15;color:var(--gold);background:rgba(16,10,4,.78);padding:1px 5px 0;border-radius:4px;z-index:1;pointer-events:none}
 .tool .tn{position:absolute;bottom:-20px;left:50%;transform:translateX(-50%);font-size:12px;white-space:nowrap;opacity:0;transition:.2s;text-shadow:0 1px 3px #000}
 .tool.sel{border-color:var(--gold);transform:translateY(-6px);box-shadow:0 0 18px rgba(255,200,100,.5)}
 .tool.sel .tn{opacity:1}
@@ -1060,11 +1060,18 @@ trowelGold:`<svg viewBox="0 0 120 120"><defs><linearGradient id="tg" x1="0" x2="
 
 'use strict';
 /* ===== Dig site: generation, physics, digging, rendering ===== */
-const TS=32, WW=360, WH=96, BASE=14, CAMP=36;
+const TS=32, WW=360, WH=96, BASE=14, CAMP=40;
 const T_AIR=0,T_DUG=1,T_SOIL=2,T_ROCK=3,T_BRICK=4,T_BED=5;
 const TOOLS=['pick','shovel','trowel','brush'];
 const TOOLNAME={pick:'Pickaxe',shovel:'Shovel',trowel:'Trowel',brush:'Brush'};
 const REACH=2.7;
+/* camp props: x is the centre in world pixels, w is draw width, yo plants the feet a few px into the dirt */
+const CAMP_PROPS=[
+  {n:'barrels',x:3.2*TS,w:64,yo:2},{n:'lamppost',x:5.3*TS,w:40,yo:2},
+  {n:'museum',x:11*TS,w:320,yo:4},{n:'sign',x:17.6*TS,w:100,yo:2},
+  {n:'crates',x:21*TS,w:96,yo:2},{n:'sieve',x:24.6*TS,w:90,yo:3},
+  {n:'supply',x:29*TS,w:150,yo:3},{n:'barrow',x:33.2*TS,w:78,yo:3},{n:'tripod',x:35.6*TS,w:46,yo:2}
+];
 const Dig={
   on:false,paused:false,L:null,li:0,st:null,hero:null,
   tiles:null,strat:null,surf:null,hint:null,
@@ -1081,7 +1088,7 @@ const Dig={
     else this.placeAll();
     this.rebuildHints();this.makeTextures();this.makeSilhouettes();
     const p=this.p;
-    if(st.px){p.x=st.px;p.y=st.py}else{p.x=20*TS;p.y=BASE*TS}
+    if(st.px){p.x=st.px;p.y=st.py}else{p.x=20*TS;p.y=this.groundY(p.x)}
     p.vx=p.vy=0;p.climb=false;
     // safety: if stuck inside solid, move to surface
     if(this.boxHit(p.x,p.y))this.toSurface();
@@ -1098,7 +1105,8 @@ const Dig={
     const t=this.tiles=new Uint8Array(WW*WH),st=this.strat=new Uint8Array(WW*WH),sf=this.surf=new Int16Array(WW);
     for(let x=0;x<WW;x++){
       let h=BASE+Math.round(noise1(x/38,S)*3.2+noise1(x/9,S+1)*1.1);
-      if(x<CAMP){const k=clamp((x-CAMP+8)/8,0,1);h=Math.round(lerp(BASE,h,k))}
+      if(x<CAMP)h=BASE;                  // keep the whole camp pad perfectly flat
+      else{const k=clamp((x-CAMP)/8,0,1);h=Math.round(lerp(BASE,h,k))}
       sf[x]=clamp(h,BASE-4,BASE+4);
       if(x>0)sf[x]=clamp(sf[x],sf[x-1]-1,sf[x-1]+1);
     }
@@ -1149,6 +1157,13 @@ const Dig={
   solidT:v=>v>=2,
   tileAt(x,y){if(x<0||x>=WW)return T_BED;if(y<0)return T_AIR;if(y>=WH)return T_BED;return this.tiles[y*WW+x]},
   solidAt(x,y){return this.tileAt(x,y)>=2},
+  /* pixel Y of the first solid ground at world x (accounts for digging; used to seat props and the player) */
+  groundY(px){const x=clamp(Math.floor(px/TS),0,WW-1);let y=0;while(y<WH&&this.tileAt(x,y)<2)y++;return y*TS},
+  /* highest (largest Y, i.e. lowest visually) ground under a horizontal footprint, so a prop never hangs over a dip */
+  footY(cx,w){let y=this.groundY(cx-w/2);for(let i=1;i<=8;i++)y=Math.max(y,this.groundY(cx-w/2+w*i/8));return y},
+  campPad(tx,ty){return tx>=0&&tx<CAMP&&ty>=0&&ty<this.surf[tx]+3},
+  campFootings(){return CAMP_PROPS.map(p=>{const baseY=this.footY(p.x,p.w),pts=[];for(let i=0;i<=8;i++)pts.push(this.groundY(p.x-p.w/2+p.w*i/8));return{n:p.n,x:p.x,w:p.w,yo:p.yo,baseY,minG:Math.min(...pts),maxG:Math.max(...pts)}})},
+
   open4(x,y){return!this.solidAt(x-1,y)||!this.solidAt(x+1,y)||!this.solidAt(x,y-1)||!this.solidAt(x,y+1)},
   closed8(x,y){for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const v=this.tileAt(x+dx,y+dy);if(v<2)return false}return true},
   okSpot(x,y,minD,avoid){
@@ -1254,15 +1269,16 @@ const Dig={
     const t=this.tileAt(tx,ty);
     const p=this.p,cx=p.x,cy=p.y-this.PH/2;
     const d=Math.hypot(tx*TS+TS/2-cx,ty*TS+TS/2-cy)/TS;
-    const ok=t>=2&&t!==T_BED&&tx>1&&tx<WW-2&&d<=REACH&&this.open4(tx,ty);
-    return{tx,ty,t,ok,d};
+    const pad=this.campPad(tx,ty);
+    const ok=t>=2&&t!==T_BED&&!pad&&tx>1&&tx<WW-2&&d<=REACH&&this.open4(tx,ty);
+    return{tx,ty,t,ok,d,pad};
   },
   msg(s,cls,force){const now=performance.now();if(!force&&now-this.dig.msgT<2600&&this.dig.lastMsg===s)return;this.dig.msgT=now;this.dig.lastMsg=s;UI.toast(s,cls)},
   updateDig(dt){
     const dg=this.dig,m=this.mouse;
     if(!m.down){dg.prog=0;dg.tx=-1;this.p.swing=0;return}
     const tg=this.target();
-    if(!tg||!tg.ok){dg.prog=0;this.p.swing=0;if(tg&&tg.t===T_BED)this.msg('Bedrock — nothing older than this down here!');else if(tg&&tg.t>=2&&tg.d>REACH)this.msg('Too far away — move closer to dig there.');else if(tg&&tg.t>=2&&!this.open4(tg.tx,tg.ty))this.msg('Dig from an open face — excavate layer by layer.');return}
+    if(!tg||!tg.ok){dg.prog=0;this.p.swing=0;if(tg&&tg.pad)this.msg('Careful — that is the camp. Walk past the equipment and start your trench there.');else if(tg&&tg.t===T_BED)this.msg('Bedrock — nothing older than this down here!');else if(tg&&tg.t>=2&&tg.d>REACH)this.msg('Too far away — move closer to dig there.');else if(tg&&tg.t>=2&&!this.open4(tg.tx,tg.ty))this.msg('Dig from an open face — excavate layer by layer.');return}
     if(tg.tx!==dg.tx||tg.ty!==dg.ty){dg.tx=tg.tx;dg.ty=tg.ty;dg.prog=0;dg.snd=0}
     const tool=this.tool,art=this.artAt(tg.tx,tg.ty),p=this.p;
     p.face=tg.tx*TS+TS/2>p.x?1:-1;p.swing+=dt;
@@ -1655,16 +1671,14 @@ const Render={
     c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.35+.1*Math.sin(t*11+x);c.drawImage(Dig.tex.glowWarm,x-26,y-12,52,52);c.restore();
   },
   camp(c,t,L){
-    const gy=BASE*TS;
-    const P=(n,x,w,yo=0)=>{const im=PIC['prop_'+n];if(!im||!im.width)return 0;const h=w*im.height/im.width;
-      c.fillStyle='rgba(0,0,0,.22)';c.beginPath();c.ellipse(x,gy,w*.5,6,0,0,7);c.fill();c.drawImage(im,x-w/2,gy-h+yo,w,h);return h};
-    P('barrels',3.2*TS,64,2);P('lamppost',5.3*TS,40,2);
-    P('museum',11*TS,320,4);
-    const sh=P('sign',17.6*TS,100,2);
-    if(sh){c.fillStyle='#3a1f0a';c.textAlign='center';c.font='15px Bungee';c.fillText('MUSEUM',17.6*TS,gy-sh*.72);c.font='600 11px Fredoka';c.fillText('press M',17.6*TS,gy-sh*.55)}
-    P('crates',21*TS,96,2);P('sieve',24.6*TS,90,3);P('supply',29*TS,150,3);P('barrow',33.2*TS,78,3);P('tripod',35.6*TS,46,2);
+    const P=(n,x,w,yo=0)=>{const im=PIC['prop_'+n];if(!im||!im.width)return 0;const h=w*im.height/im.width,gy=Dig.footY(x,w);
+      c.fillStyle='rgba(0,0,0,.22)';c.beginPath();c.ellipse(x,gy,w*.5,6,0,0,7);c.fill();c.drawImage(im,x-w/2,gy-h+yo,w,h);return{h,gy}};
+    for(const p of CAMP_PROPS){if(p.n==='sign')continue;P(p.n,p.x,p.w,p.yo)}
+    const sg=CAMP_PROPS.find(p=>p.n==='sign'), sh=sg?P(sg.n,sg.x,sg.w,sg.yo):null;
+    if(sh){c.fillStyle='#3a1f0a';c.textAlign='center';c.font='15px Bungee';c.fillText('MUSEUM',sg.x,sh.gy-sh.h*.72);c.font='600 11px Fredoka';c.fillText('press M',sg.x,sh.gy-sh.h*.55)}
     // warm glow from the museum entrance & lamp post
-    c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.25+.05*Math.sin(t*3);c.drawImage(Dig.tex.glowWarm,11*TS-80,gy-140,160,160);c.globalAlpha=.3;c.drawImage(Dig.tex.glowWarm,5.3*TS+2-30,gy-110,60,60);c.restore();
+    const gyM=Dig.footY(11*TS,320),gyL=Dig.footY(5.3*TS,40);
+    c.save();c.globalCompositeOperation='lighter';c.globalAlpha=.25+.05*Math.sin(t*3);c.drawImage(Dig.tex.glowWarm,11*TS-80,gyM-140,160,160);c.globalAlpha=.3;c.drawImage(Dig.tex.glowWarm,5.3*TS+2-30,gyL-110,60,60);c.restore();
   },
   hero(c,h,p,t,tg){
     const D=Dig,im=PIC['hero_'+h.id],M=window.SPRMETA&&SPRMETA[h.id],CS=200;
@@ -2183,7 +2197,7 @@ const Game={
 UI.toastScreen=function(msg,cls=''){let box=$('#stoast');if(!box){box=document.createElement('div');box.id='stoast';box.style.cssText='position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none';document.body.appendChild(box)}
   const d=document.createElement('div');d.className='tst '+cls;d.textContent=msg;box.appendChild(d);setTimeout(()=>{d.style.transition='opacity .5s';d.style.opacity=0;setTimeout(()=>d.remove(),500)},3200)};
 /* ---------- test / debug hooks (used by automated tests) ---------- */
-window.HB={Game,Dig,UI,Store,LEVELS,HEROES,
+window.HB={Game,Dig,UI,Store,LEVELS,HEROES,CAMP,BASE,CAMP_PROPS,
   newGame(slot=0,hero='amara'){Game.slot=slot;Game.prof=newProfile(hero);Game.save();Game.levels()},
   arts(){return Dig.st.arts.map(a=>({...a}))},
   tp(x,y){Dig.p.x=x*TS+TS/2;Dig.p.y=y*TS;Dig.p.vx=Dig.p.vy=0;Dig.cam.x=Dig.p.x;Dig.cam.y=Dig.p.y},

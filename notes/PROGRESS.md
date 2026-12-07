@@ -30,3 +30,11 @@ Plan:
 - Surface steps limited to 1 tile per column, plus painted curved ramps with a grass/sand lip.
 - Terrain swatch brightness capped (Greek marble no longer glows in the dark).
 - Tests: 43/43 pass at 1920x1080 (shots/) and at 1366x768 (shots/768/). Gameplay shots are shots/g3_*.
+
+## Camp props + toolbar (2026-12-06, after Bryan's Greece screenshot)
+- Camp pad is now perfectly flat for x < CAMP (CAMP raised to 40 so the tripod has a 3-tile apron). Slopes begin after the equipment, blended in over 8 tiles.
+- Every surface prop (barrels, lamppost, museum, sign, crates, sieve, tent, wheelbarrow, tripod) is drawn with its feet on Dig.footY() — the lowest live ground under its full footprint — so a prop settles if the dirt under it is ever missing (e.g. an old save).
+- The top 3 tiles of the camp pad are undiggable ("Careful — that is the camp…"). Player spawn and "return to surface" sit on groundY.
+- Toolbar: brush stays 4, lamp is L, with a small key badge so L cannot be read as 4. Test asserts ['1','2','3','4','L'].
+- New tests: for all 5 sites, pad is flat, each prop's base matches ground height under its footprint, spawn is on the pad, camp surface cannot be dug. 64/64 pass at 1920x1080.
+- Camp screenshots: shots/g4_camp_{meso,egypt,india,china,greece}.png (1920x1080).
